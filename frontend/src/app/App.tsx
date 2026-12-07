@@ -1,3 +1,5 @@
+import type { ForeignKey } from "../../bindings/quill/internal/driver/models";
+import type { CellValue } from "../grid/format";
 import {
   useCallback,
   useEffect,
@@ -402,6 +404,52 @@ function Shell() {
     },
     [addTab],
   );
+
+  /**
+   * 外鍵跳轉：以來源視窗的連線開新查詢視窗，列出被參照資料表中對應的資料列
+   * （同「選取前 1000 個資料列」加上篩選列條件，值一律以參數傳入）。
+   */
+  const openReferenced = async (
+    src: QueryModel,
+    fk: ForeignKey,
+    values: CellValue[],
+  ) => {
+    const model = new QueryModel();
+    await model.duplicateFrom(src);
+    if (!model.getSnapshot().conn) {
+      addTab({ model });
+      return;
+    }
+    try {
+      let refCols = fk.refColumns ?? [];
+      // SQLite 的外鍵可省略參照欄位，表示參照對方的主索引鍵
+      if (refCols.some((c) => !c)) {
+        const info = await QueryService.Describe(model.id, fk.refTable);
+        refCols = refCols.map((c, i) => c || info?.primaryKey?.[i] || "");
+      }
+      const base = await QueryService.FilterQuery(model.id, {
+        object: fk.refTable,
+        conds: [],
+        sort: [],
+      });
+      addTab({ model, initialText: base.sql });
+      model.setFilterSource(fk.refTable, base.sql);
+      await model.applyFilter(
+        refCols.map((column, i) => {
+          const v = values[i];
+          return {
+            column,
+            op: "eq",
+            value: typeof v === "boolean" ? (v ? "1" : "0") : String(v),
+            value2: "",
+          };
+        }),
+        [],
+      );
+    } catch (e) {
+      setError(toUserError(e));
+    }
+  };
 
   const openEditTop = (n: TreeNode) => {
     const model = new QueryModel();
@@ -859,6 +907,9 @@ function Shell() {
                     setConnectFor({ model: tab.model, then })
                   }
                   onError={(e) => setError(toUserError(e))}
+                  onOpenReferenced={(fk, values) =>
+                    void openReferenced(tab.model, fk, values)
+                  }
                 />
               ),
             )}

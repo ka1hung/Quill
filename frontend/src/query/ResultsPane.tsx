@@ -11,6 +11,7 @@ import type {
   FilterCond,
   FilterSort,
 } from "../../bindings/quill/internal/service/models";
+import type { ForeignKey } from "../../bindings/quill/internal/driver/models";
 
 interface Props {
   snap: QuerySnapshot;
@@ -19,6 +20,8 @@ interface Props {
   windowId: string;
   onError?: (e: unknown) => void;
   onFilter?: (conds: FilterCond[], sort: FilterSort[]) => void;
+  /** 外鍵值：開啟被參照的資料列（新查詢視窗）。 */
+  onOpenReferenced?: (fk: ForeignKey, values: CellValue[]) => void;
 }
 
 /** 結果窗格：「結果」分頁內多個結果集上下排列；「訊息」分頁顯示訊息。 */
@@ -29,6 +32,7 @@ export function ResultsPane({
   windowId,
   onError,
   onFilter,
+  onOpenReferenced,
 }: Props) {
   const { t } = useI18n();
   const sets = snap.resultSets;
@@ -134,6 +138,12 @@ export function ResultsPane({
                         ? filterValue
                         : undefined
                     }
+                    foreignKeys={
+                      showFilter && rs.index === 0
+                        ? snap.foreignKeys
+                        : undefined
+                    }
+                    onOpenReferenced={onOpenReferenced}
                   />
                 </div>
               ))}

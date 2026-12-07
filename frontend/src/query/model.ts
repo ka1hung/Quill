@@ -1,7 +1,7 @@
 import { Dialogs, Events } from "@wailsio/runtime";
 import { AppService, HistoryService, QueryService } from "../../bindings/quill/internal/service";
 import type { ClientStats, ConnInfo, DoneEvent, MessageEvent, ResultSetEvent, RowsEvent, TextEvent, TextLine } from "../../bindings/quill/internal/service";
-import type { Column, Message, ObjectRef } from "../../bindings/quill/internal/driver/models";
+import type { Column, ForeignKey, Message, ObjectRef } from "../../bindings/quill/internal/driver/models";
 import type { FilterCond, FilterSort } from "../../bindings/quill/internal/service/models";
 import { toUserError, type UserError } from "../app/errors";
 import { RowCache, type Row } from "./rowCache";
@@ -63,6 +63,8 @@ export interface QuerySnapshot {
   trials: StatsTrial[];
   /** 結果欄位的顯示名稱（查詢包的 columns）；下次執行就清除。 */
   columnLabels?: Record<string, string>;
+  /** 篩選列來源資料表的外鍵（結果方格的外鍵值可開啟被參照的資料列）。 */
+  foreignKeys?: ForeignKey[];
 }
 
 /** 訊息分頁最多保留的訊息數（避免大量 PRINT 撐爆記憶體）。 */
@@ -194,6 +196,18 @@ export class QueryModel {
   setConn(conn: ConnInfo): void {
     this.set({ conn });
     this.scheduleDraft();
+    this.loadForeignKeys();
+  }
+
+  /** 讀取篩選列來源資料表的外鍵；需要連線與來源都已就緒。讀不到不影響其他功能。 */
+  private loadForeignKeys(): void {
+    const src = this.source;
+    if (!src || !this.snap.conn) return;
+    void QueryService.Describe(this.id, src.ref)
+      .then((info) => {
+        if (this.source === src) this.set({ foreignKeys: info?.foreignKeys ?? [] });
+      })
+      .catch(() => undefined);
   }
 
   /** 開啟 .sql 檔後：記住路徑與原始內容。 */
@@ -205,7 +219,8 @@ export class QueryModel {
   /** 「選取前 1000 個資料列」：記住來源物件，結果上方顯示篩選列。 */
   setFilterSource(ref: ObjectRef, text: string): void {
     this.source = { ref, text: text.replace(/\r\n?/g, "\n") };
-    this.set({ filterable: true, filter: { conds: [], sort: [] } });
+    this.set({ filterable: true, filter: { conds: [], sort: [] }, foreignKeys: undefined });
+    this.loadForeignKeys();
   }
 
   /**
@@ -244,7 +259,7 @@ export class QueryModel {
     if (dirty !== this.snap.dirty) this.set({ dirty });
     if (this.source && text !== this.source.text) {
       this.source = undefined;
-      this.set({ filterable: false, filter: { conds: [], sort: [] } });
+      this.set({ filterable: false, filter: { conds: [], sort: [] }, foreignKeys: undefined });
     }
     this.scheduleDraft();
   }

@@ -26,6 +26,7 @@ import { QueryService } from "../../bindings/quill/internal/service";
 import { ContextMenu, SEPARATOR, type MenuItem } from "../app/ContextMenu";
 import { useCommands, shortcutLabel } from "../keymap/keymap";
 import type { FilterSort } from "../../bindings/quill/internal/service/models";
+import type { ForeignKey } from "../../bindings/quill/internal/driver/models";
 
 interface Props {
   meta: ResultSetMeta;
@@ -39,6 +40,9 @@ interface Props {
   onFilterValue?: (column: string, value: CellValue, exclude: boolean) => void;
   /** 欄位顯示名稱（查詢包的 columns：欄名 → 中文名稱）。 */
   labels?: Record<string, string>;
+  /** 來源資料表的外鍵：外鍵欄的值以連結色顯示，Ctrl+按一下或右鍵可開啟被參照的資料列。 */
+  foreignKeys?: ForeignKey[];
+  onOpenReferenced?: (fk: ForeignKey, values: CellValue[]) => void;
 }
 
 const EMPTY_SELECTION: GridSelection = {
@@ -110,6 +114,8 @@ export function ResultGrid({
   onSort,
   onFilterValue,
   labels,
+  foreignKeys,
+  onOpenReferenced,
 }: Props) {
   const { t } = useI18n();
   const scheme = useColorScheme();
@@ -144,6 +150,36 @@ export function ResultGrid({
     [meta.columns],
   );
   const bytesLabel = useCallback((n: number) => t("results.bytes", { n }), [t]);
+
+  // 外鍵：只處理所有外鍵欄都在結果中的（欄名 → 結果欄位索引）
+  const links = useMemo(() => {
+    if (!foreignKeys?.length || !onOpenReferenced) return [];
+    const index = new Map(
+      meta.columns.map((c, i) => [c.name.toLowerCase(), i]),
+    );
+    return foreignKeys.flatMap((fk) => {
+      const cols = (fk.columns ?? []).map((c) => index.get(c.toLowerCase()));
+      return cols.length && cols.every((c) => c !== undefined)
+        ? [{ fk, cols: cols as number[] }]
+        : [];
+    });
+  }, [foreignKeys, onOpenReferenced, meta.columns]);
+  const linkCols = useMemo(
+    () => new Set(links.flatMap((l) => l.cols)),
+    [links],
+  );
+  /** 該列的外鍵值；任一欄為 NULL 或尚未載入時沒有被參照的列。 */
+  const refValues = useCallback(
+    (cols: number[], row: number): CellValue[] | undefined => {
+      const r = meta.cache.get(row);
+      if (!r) return undefined;
+      const vs = cols.map((c) => r[c] as CellValue);
+      return vs.some((v) => v === null || v === undefined || isBlob(v))
+        ? undefined
+        : vs;
+    },
+    [meta.cache],
+  );
 
   // 分頁載入完成時，只重繪落在可見範圍內的儲存格；第一頁載入時依內容決定欄寬
   useEffect(
@@ -204,10 +240,15 @@ export function ResultGrid({
           f.kind === "number" || (numeric[col] && f.kind === "text")
             ? "right"
             : undefined,
-        themeOverride: f.kind === "null" ? { bgCell: p.nullBg } : undefined,
+        themeOverride:
+          f.kind === "null"
+            ? { bgCell: p.nullBg }
+            : linkCols.has(col)
+              ? { textDark: p.accent }
+              : undefined,
       };
     },
-    [meta.cache, bytesLabel, numeric, p.nullBg],
+    [meta.cache, bytesLabel, numeric, p.nullBg, p.accent, linkCols],
   );
 
   const onVisibleRegionChanged = useCallback(
@@ -343,7 +384,28 @@ export function ResultGrid({
           SEPARATOR,
         ]
       : [];
+  const refItems: MenuItem[] = menuCell
+    ? links
+        .filter((l) => l.cols.includes(menuCell[0]))
+        .map((l) => {
+          const vs = refValues(l.cols, menuCell[1]);
+          const ref = l.fk.refTable;
+          return {
+            label: t("grid.openReferenced", {
+              table: ref.schema
+                ? `${ref.schema}.${ref.name}`
+                : (ref.name ?? ""),
+            }),
+            disabled: !vs,
+            onClick: () => {
+              if (vs) onOpenReferenced?.(l.fk, vs);
+            },
+          };
+        })
+    : [];
   const menuItems: MenuItem[] = [
+    ...refItems,
+    ...(refItems.length ? [SEPARATOR] : []),
     ...valueItems,
     {
       label: t("grid.copy"),
@@ -436,7 +498,16 @@ export function ResultGrid({
         onColumnResize={(_col, w, idx) =>
           setWidths((prev) => ({ ...prev, [idx]: w }))
         }
-        onCellClicked={([col, row]) => {
+        onCellClicked={([col, row], ev) => {
+          // 外鍵值 Ctrl+按一下（Mac 為 Cmd）：開啟被參照的資料列
+          if (ev.ctrlKey || ev.metaKey) {
+            const l = links.find((x) => x.cols.includes(col));
+            const vs = l && refValues(l.cols, row);
+            if (l && vs) {
+              onOpenReferenced?.(l.fk, vs);
+              return;
+            }
+          }
           // 屬性視窗：選到儲存格時顯示完整內容
           const v = meta.cache.get(row)?.[col];
           if (v === undefined) return;

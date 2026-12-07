@@ -217,6 +217,7 @@ const en: Messages = {
   "status.readOnly": "Read-only",
   "status.notConnected": "Not connected. Open a SQLite file or connect to a server.",
 
+  "grid.openReferenced": "Open Referenced Row ({table})",
   "grid.copy": "Copy",
   "grid.copyWithHeaders": "Copy with Headers",
   "grid.selectAll": "Select All",

@@ -219,6 +219,7 @@ const zhTW = {
   "status.notConnected": "未連線。請開啟 SQLite 檔案或連接到伺服器。",
 
   // 結果窗格
+  "grid.openReferenced": "開啟被參照的資料列（{table}）",
   "grid.copy": "複製",
   "grid.copyWithHeaders": "連同標頭一起複製",
   "grid.selectAll": "全選",

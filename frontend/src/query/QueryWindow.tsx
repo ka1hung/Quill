@@ -1,3 +1,5 @@
+import type { ForeignKey } from "../../bindings/quill/internal/driver/models";
+import type { CellValue } from "../grid/format";
 import {
   forwardRef,
   useCallback,
@@ -41,12 +43,14 @@ interface Props {
   /** 尚未連線時按執行：開啟「連接到伺服器」，連線後再執行（同 SSMS）。 */
   onNeedConnect?: (then: () => void) => void;
   onError?: (e: unknown) => void;
+  /** 結果方格的外鍵值：開啟被參照的資料列。 */
+  onOpenReferenced?: (fk: ForeignKey, values: CellValue[]) => void;
 }
 
 /** 查詢視窗：上方編輯器、下方結果窗格，中間可拖曳調整高度。 */
 export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
   function QueryWindow(
-    { model, active, initialText, onNeedConnect, onError },
+    { model, active, initialText, onNeedConnect, onError, onOpenReferenced },
     ref,
   ) {
     const { t, locale } = useI18n();
@@ -291,6 +295,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
                     .applyFilter(c, s)
                     .catch((e: unknown) => onError?.(e))
                 }
+                onOpenReferenced={onOpenReferenced}
               />
             </div>
           </>
