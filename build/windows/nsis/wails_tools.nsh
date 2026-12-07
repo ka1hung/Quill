@@ -231,10 +231,34 @@ RequestExecutionLevel "${REQUEST_EXECUTION_LEVEL}"
 !macro wails.associateFiles
     ; Create file associations
     
+    !insertmacro APP_ASSOCIATE "db" "SQLite Database" "SQLite 資料庫" "$INSTDIR\icons.ico" "Open with ${INFO_PRODUCTNAME}" "$INSTDIR\${PRODUCT_EXECUTABLE} $\"%1$\""
+    File "..\icons.ico"
+    
+    !insertmacro APP_ASSOCIATE "sqlite" "SQLite Database" "SQLite 資料庫" "$INSTDIR\icons.ico" "Open with ${INFO_PRODUCTNAME}" "$INSTDIR\${PRODUCT_EXECUTABLE} $\"%1$\""
+    File "..\icons.ico"
+    
+    !insertmacro APP_ASSOCIATE "sqlite3" "SQLite Database" "SQLite 資料庫" "$INSTDIR\icons.ico" "Open with ${INFO_PRODUCTNAME}" "$INSTDIR\${PRODUCT_EXECUTABLE} $\"%1$\""
+    File "..\icons.ico"
+    
+    !insertmacro APP_ASSOCIATE "db3" "SQLite Database" "SQLite 資料庫" "$INSTDIR\icons.ico" "Open with ${INFO_PRODUCTNAME}" "$INSTDIR\${PRODUCT_EXECUTABLE} $\"%1$\""
+    File "..\icons.ico"
+    
 !macroend
 
 !macro wails.unassociateFiles
     ; Delete app associations
+    
+    !insertmacro APP_UNASSOCIATE "db" "SQLite Database"
+    Delete "$INSTDIR\icons.ico"
+    
+    !insertmacro APP_UNASSOCIATE "sqlite" "SQLite Database"
+    Delete "$INSTDIR\icons.ico"
+    
+    !insertmacro APP_UNASSOCIATE "sqlite3" "SQLite Database"
+    Delete "$INSTDIR\icons.ico"
+    
+    !insertmacro APP_UNASSOCIATE "db3" "SQLite Database"
+    Delete "$INSTDIR\icons.ico"
     
 !macroend
 

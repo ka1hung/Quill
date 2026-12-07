@@ -55,17 +55,25 @@ dev_mode:
       exit_policy: shutdown
 
 # File Associations
-# More information at: https://v3.wails.io/noit/done/yet
+# 雙擊 SQLite 檔案以 Quill 開啟（main.go 的 FileAssociations 需一致）
 fileAssociations:
-#  - ext: wails
-#    name: Wails
-#    description: Wails Application File
-#    iconName: wailsFileIcon
-#    role: Editor
-#  - ext: jpg
-#    name: JPEG
-#    description: Image File
-#    iconName: jpegFileIcon
-#    role: Editor
-#    mimeType: image/jpeg  # (optional)
-
+  - ext: db
+    name: SQLite Database
+    description: SQLite 資料庫
+    iconName: icons
+    role: Editor
+  - ext: sqlite
+    name: SQLite Database
+    description: SQLite 資料庫
+    iconName: icons
+    role: Editor
+  - ext: sqlite3
+    name: SQLite Database
+    description: SQLite 資料庫
+    iconName: icons
+    role: Editor
+  - ext: db3
+    name: SQLite Database
+    description: SQLite 資料庫
+    iconName: icons
+    role: Editor

@@ -1,0 +1,130 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/traditionalchinese"
+	"golang.org/x/text/encoding/unicode"
+
+	"quill/internal/driver"
+)
+
+// EventOpenFiles 通知前端開啟檔案（拖曳、檔案關聯、第二個執行個體）。
+const EventOpenFiles = "app:open-files"
+
+// OpenFilesEvent 是 EventOpenFiles 的資料。
+type OpenFilesEvent struct {
+	Paths []string `json:"paths"`
+}
+
+// sqliteExts 是視為 SQLite 資料庫的副檔名（也用於檔案關聯）。
+var sqliteExts = []string{".db", ".sqlite", ".sqlite3", ".db3"}
+
+// SQLiteExtensions 回傳 SQLite 檔案副檔名（含點）。
+func SQLiteExtensions() []string { return append([]string(nil), sqliteExts...) }
+
+// AppService 處理與查詢無關的應用程式層功能。
+type AppService struct {
+	emit Emitter
+
+	mu      sync.Mutex
+	ready   bool     // 前端已呼叫 TakePendingFiles
+	pending []string // 前端就緒前收到的檔案
+}
+
+// NewAppService 建立服務。
+func NewAppService(emit Emitter) *AppService { return &AppService{emit: emit} }
+
+// OpenFiles 由 Go 端（拖曳、檔案關聯）呼叫：前端就緒時送事件，否則暫存。
+func (a *AppService) OpenFiles(paths []string) {
+	var keep []string
+	for _, p := range paths {
+		if p = strings.TrimSpace(p); p != "" {
+			keep = append(keep, p)
+		}
+	}
+	if len(keep) == 0 {
+		return
+	}
+	a.mu.Lock()
+	if !a.ready {
+		a.pending = append(a.pending, keep...)
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Unlock()
+	a.emit.Emit(EventOpenFiles, OpenFilesEvent{Paths: keep})
+}
+
+// TakePendingFiles 由前端啟動完成後呼叫，取回啟動前收到的檔案；之後的檔案改以事件送達。
+func (a *AppService) TakePendingFiles() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.ready = true
+	out := a.pending
+	a.pending = nil
+	return out
+}
+
+// FileKind 回傳 "sqlite"、"sql" 或 ""，前端據此決定開啟方式。
+func (a *AppService) FileKind(path string) string {
+	ext := strings.ToLower(filepath.Ext(path))
+	for _, e := range sqliteExts {
+		if ext == e {
+			return "sqlite"
+		}
+	}
+	if ext == ".sql" {
+		return "sql"
+	}
+	// 沒有副檔名或其他副檔名：看檔頭
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	head := make([]byte, 16)
+	if n, _ := f.Read(head); n == 16 && string(head) == "SQLite format 3\x00" {
+		return "sqlite"
+	}
+	return "sql"
+}
+
+// ReadTextFile 讀取 .sql 指令碼，依 BOM 判斷 UTF-8／UTF-16；
+// 無 BOM 且不是合法 UTF-8 時視為 Big5（SSMS 在繁中 Windows 以 ANSI 存檔的情況）。
+func (a *AppService) ReadTextFile(ctx context.Context, path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", driver.NewError(driver.CodeFileNotFound, "無法讀取檔案："+path, "請確認檔案存在且有讀取權限。", err)
+	}
+	return DecodeText(b), nil
+}
+
+// DecodeText 把檔案內容轉為字串（見 ReadTextFile）。
+func DecodeText(b []byte) string {
+	switch {
+	case bytes.HasPrefix(b, []byte{0xEF, 0xBB, 0xBF}):
+		return string(b[3:])
+	case bytes.HasPrefix(b, []byte{0xFF, 0xFE}):
+		if s, err := unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM).NewDecoder().Bytes(b); err == nil {
+			return string(s)
+		}
+	case bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
+		if s, err := unicode.UTF16(unicode.BigEndian, unicode.ExpectBOM).NewDecoder().Bytes(b); err == nil {
+			return string(s)
+		}
+	}
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	if s, err := traditionalchinese.Big5.NewDecoder().Bytes(b); err == nil {
+		return string(s)
+	}
+	return string(b)
+}
