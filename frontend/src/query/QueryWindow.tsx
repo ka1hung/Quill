@@ -20,6 +20,12 @@ import { systemQuery } from "./system";
 import { getSetting } from "../app/settings";
 import { ConfirmDialog } from "../app/ConfirmDialog";
 import type { WriteWarning } from "../../bindings/quill/internal/service";
+import { TemplateParamsDialog } from "../templates/TemplateParamsDialog";
+import {
+  applyTemplateParams,
+  parseTemplateParams,
+  type TemplateParam,
+} from "../templates/params";
 
 export interface QueryWindowHandle {
   execute(): void;
@@ -90,6 +96,8 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
       list: WriteWarning[];
       run: () => void;
     }>();
+    /** 指定範本參數的值（Ctrl+Shift+M）。 */
+    const [templateParams, setTemplateParams] = useState<TemplateParam[]>();
     const guarded = async (text: string, baseLine: number) => {
       const run = () =>
         void model.execute(text, baseLine, undefined, t("toolbar.saveResults"));
@@ -202,6 +210,10 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
           if (sys) runSystem(sys.text, sys.args);
         },
         "file.saveAs": () => save(true),
+        "editor.templateParams": () =>
+          setTemplateParams(
+            parseTemplateParams(editor.current?.getText() ?? ""),
+          ),
       },
       active,
     );
@@ -288,6 +300,23 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
             }}
             onNo={() => setConfirmWrites(undefined)}
             defaultNo
+          />
+        ) : null}
+        {templateParams ? (
+          <TemplateParamsDialog
+            params={templateParams}
+            onCancel={() => {
+              setTemplateParams(undefined);
+              editor.current?.focus();
+            }}
+            onOk={(values) => {
+              setTemplateParams(undefined);
+              const e = editor.current;
+              if (!e) return;
+              // setText 以單一交易取代全文，Ctrl+Z 可復原
+              e.setText(applyTemplateParams(e.getText(), values));
+              e.focus();
+            }}
           />
         ) : null}
       </div>

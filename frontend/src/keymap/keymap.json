@@ -19,6 +19,8 @@
   "explorer.refresh": { "win": ["F5"], "when": "explorer" },
   "view.history": { "win": [] },
   "view.registeredServers": { "win": ["Ctrl+Alt+G"], "mac": ["Cmd+Alt+G"] },
+  "view.templateExplorer": { "win": ["Ctrl+Alt+T"], "mac": ["Cmd+Alt+T"] },
+  "editor.templateParams": { "win": ["Ctrl+Shift+M"], "mac": ["Cmd+Shift+M"] },
   "view.properties": { "win": ["F4"] },
   "edit.setNull": { "win": ["Ctrl+0"], "when": "editgrid" },
   "edit.deleteRow": { "win": ["Delete"], "when": "editgrid" },

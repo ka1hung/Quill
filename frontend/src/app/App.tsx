@@ -45,6 +45,7 @@ import { ErrorDialog } from "./ErrorDialog";
 import { syncHistorySettings } from "./settings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { UndoToast } from "./UndoToast";
+import { TemplateBrowser } from "../templates/TemplateBrowser";
 import { RegisteredServers } from "../registered/RegisteredServers";
 import { RegisterDialog } from "../registered/RegisterDialog";
 import type { RegisteredServer } from "../../bindings/quill/internal/service/models";
@@ -117,6 +118,8 @@ function Shell() {
   const [showRegistered, setShowRegistered] = useState(false);
   const [registeredHeight, setRegisteredHeight] = useState(220);
   const [registeredRev, setRegisteredRev] = useState(0);
+  // 範本總管（Ctrl+Alt+T）：停靠在右側
+  const [showTemplates, setShowTemplates] = useState(false);
   const [registerFrom, setRegisterFrom] = useState<{
     driver: string;
     server: string;
@@ -314,30 +317,33 @@ function Shell() {
   );
 
   /** 新增查詢：與目前視窗連到同一個資料庫（同 SSMS）；目前沒有連線時開啟「連接到伺服器」。 */
-  const newQuery = useCallback(async () => {
-    const src = activeRef.current?.model;
-    // 焦點在物件總管時，新增查詢連到選取的伺服器與資料庫（同 SSMS）
-    const inExplorer = document.activeElement?.closest(
-      '[data-keymap-context="explorer"]',
-    );
-    const sel = inExplorer ? explorer.current?.selection() : undefined;
-    const model = new QueryModel();
-    addTab({ model });
-    if (sel) {
-      try {
-        model.setConn(
-          await ExplorerService.OpenQuery(
-            sel.serverId,
-            model.id,
-            sel.database ?? "",
-          ),
-        );
-      } catch (e) {
-        setError(toUserError(e));
-      }
-    } else if (src?.getSnapshot().conn) await model.duplicateFrom(src);
-    else setConnectFor({ model });
-  }, [addTab]);
+  const newQuery = useCallback(
+    async (text?: string) => {
+      const src = activeRef.current?.model;
+      // 焦點在物件總管時，新增查詢連到選取的伺服器與資料庫（同 SSMS）
+      const inExplorer = document.activeElement?.closest(
+        '[data-keymap-context="explorer"]',
+      );
+      const sel = inExplorer ? explorer.current?.selection() : undefined;
+      const model = new QueryModel();
+      addTab({ model, initialText: text });
+      if (sel) {
+        try {
+          model.setConn(
+            await ExplorerService.OpenQuery(
+              sel.serverId,
+              model.id,
+              sel.database ?? "",
+            ),
+          );
+        } catch (e) {
+          setError(toUserError(e));
+        }
+      } else if (src?.getSnapshot().conn) await model.duplicateFrom(src);
+      else setConnectFor({ model });
+    },
+    [addTab],
+  );
 
   /** 連接到伺服器：目前查詢視窗已連線時開新查詢視窗，否則連到目前視窗。 */
   const connectDialog = useCallback(() => {
@@ -534,6 +540,7 @@ function Shell() {
     "palette.open": () => setShowPalette(true),
     "view.history": () => setShowHistory(true),
     "view.registeredServers": () => setShowRegistered((v) => !v),
+    "view.templateExplorer": () => setShowTemplates((v) => !v),
     "tab.close": () => {
       const id = activeRef.current?.model.id;
       if (id) void closeTab(id);
@@ -752,6 +759,17 @@ function Shell() {
             ) : null}
           </div>
         </div>
+        {showTemplates ? (
+          <div className="w-64 shrink-0 border-l border-border">
+            <TemplateBrowser
+              dialect={
+                activeSnap?.conn && active ? active.model.dialect : "mssql"
+              }
+              onOpen={(text) => void newQuery(text)}
+              onClose={() => setShowTemplates(false)}
+            />
+          </div>
+        ) : null}
         {showProps ? (
           <div className="w-72 shrink-0 border-l border-border">
             <PropertiesPanel onClose={() => setShowProps(false)} />
