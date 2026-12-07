@@ -170,6 +170,26 @@ func (e *ExplorerService) Children(ctx context.Context, serverID string, parent 
 	return objs, nil
 }
 
+// Details 列出節點的子節點，並附資料列數與建立日期（物件總管詳細資料 F7）。
+func (e *ExplorerService) Details(ctx context.Context, serverID string, parent driver.ObjectRef) ([]driver.Object, error) {
+	s, err := e.server(serverID)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := s.session(ctx)
+	if err != nil {
+		return nil, err
+	}
+	objs, err := sess.Details(ctx, parent)
+	if err != nil {
+		return nil, driver.AsUserError(err)
+	}
+	if objs == nil {
+		objs = []driver.Object{}
+	}
+	return objs, nil
+}
+
 // Describe 讀取資料表或檢視的結構。
 func (e *ExplorerService) Describe(ctx context.Context, serverID string, obj driver.ObjectRef) (*driver.TableInfo, error) {
 	s, err := e.server(serverID)

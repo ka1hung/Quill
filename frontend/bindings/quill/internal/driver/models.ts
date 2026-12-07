@@ -302,6 +302,16 @@ export interface $Object {
      * Unique 只在索引節點提供。
      */
     "unique"?: boolean;
+
+    /**
+     * Rows 是資料表的資料列數（只在 Details 提供；nil＝不適用或未知）。
+     */
+    "rows"?: number | null;
+
+    /**
+     * Created 是建立日期（RFC 3339；只在 Details 提供，資料庫不記錄時為空）。
+     */
+    "created"?: string;
 }
 
 /**

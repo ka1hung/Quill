@@ -42,6 +42,13 @@ export function Describe(serverID: string, obj: driver$0.ObjectRef): $Cancellabl
 }
 
 /**
+ * Details 列出節點的子節點，並附資料列數與建立日期（物件總管詳細資料 F7）。
+ */
+export function Details(serverID: string, parent: driver$0.ObjectRef): $CancellablePromise<driver$0.$Object[] | null> {
+    return $Call.ByID(3827113206, serverID, parent);
+}
+
+/**
  * Disconnect 中斷伺服器的連線並從物件總管移除。
  */
 export function Disconnect(serverID: string): $CancellablePromise<void> {

@@ -19,6 +19,8 @@ type Driver interface {
 type Session interface {
 	ListObjects(ctx context.Context, parent ObjectRef) ([]Object, error)
 	Describe(ctx context.Context, obj ObjectRef) (*TableInfo, error)
+	// Details 同 ListObjects，另附資料列數與建立日期（物件總管詳細資料 F7）。
+	Details(ctx context.Context, parent ObjectRef) ([]Object, error)
 	// Split 依該資料庫的規則把指令碼切成語句（MSSQL：GO 分批；SQLite：分號）。
 	Split(sql string) []Statement
 	// UnfilteredWrites 找出指令碼中沒有 WHERE 的 UPDATE／DELETE（執行前確認）。
@@ -285,6 +287,10 @@ type Object struct {
 	Column *ColumnBrief `json:"column,omitempty"`
 	// Unique 只在索引節點提供。
 	Unique bool `json:"unique,omitempty"`
+	// Rows 是資料表的資料列數（只在 Details 提供；nil＝不適用或未知）。
+	Rows *int64 `json:"rows,omitempty"`
+	// Created 是建立日期（RFC 3339；只在 Details 提供，資料庫不記錄時為空）。
+	Created string `json:"created,omitempty"`
 }
 
 // ColumnBrief 是物件總管資料行節點的摘要。

@@ -323,3 +323,25 @@ func TestSchema(t *testing.T) {
 		t.Fatal("describe missing table should fail")
 	}
 }
+
+func TestDetailsRowCounts(t *testing.T) {
+	s := open(t, newDB(t, schema), true)
+	objs, err := s.Details(context.Background(), driver.ObjectRef{Kind: driver.KindFolder, Folder: driver.FolderTables, Database: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, o := range objs {
+		if o.Rows == nil {
+			t.Fatalf("%s 沒有資料列數", o.Label)
+		}
+		got[o.Label] = *o.Rows
+	}
+	if got["dept"] != 1 || got["emp"] != 2 {
+		t.Fatalf("rows %v", got)
+	}
+	views, err := s.Details(context.Background(), driver.ObjectRef{Kind: driver.KindFolder, Folder: driver.FolderViews, Database: "main"})
+	if err != nil || len(views) != 1 || views[0].Rows != nil {
+		t.Fatalf("views %+v %v", views, err)
+	}
+}

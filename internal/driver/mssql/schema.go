@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	"quill/internal/driver"
 )
@@ -432,4 +433,61 @@ func (s *Session) Catalog(ctx context.Context, database string) ([]driver.Catalo
 		}
 	}
 	return out, rows.Err()
+}
+
+// Details 同 ListObjects，另附建立日期與資料表的資料列數（取自 sys.partitions，與 SSMS 相同，不掃描資料表）。
+func (s *Session) Details(ctx context.Context, parent driver.ObjectRef) ([]driver.Object, error) {
+	objs, err := s.ListObjects(ctx, parent)
+	if err != nil || parent.Kind != driver.KindFolder {
+		return objs, err
+	}
+	type stat struct {
+		created time.Time
+		rows    sql.NullInt64
+	}
+	stats := map[string]stat{}
+	var rows *sql.Rows
+	switch parent.Folder {
+	case driver.FolderDatabases, driver.FolderSystemDatabases:
+		rows, err = s.db.QueryContext(ctx, `SELECT N'', name, create_date, CAST(NULL AS bigint) FROM sys.databases`)
+	case driver.FolderTables, driver.FolderViews, driver.FolderProcedures, driver.FolderFunctions:
+		c := cat(parent.Database)
+		rows, err = s.db.QueryContext(ctx, `SELECT sc.name, o.name, o.create_date,
+			CASE WHEN o.type = 'U' THEN (SELECT SUM(p.rows) FROM `+c+`partitions p WHERE p.object_id = o.object_id AND p.index_id IN (0, 1)) END
+			FROM `+c+`objects o JOIN `+c+`schemas sc ON sc.schema_id = o.schema_id WHERE o.is_ms_shipped = 0`)
+	default:
+		return objs, nil
+	}
+	if err != nil {
+		return nil, s.execErr(ctx, err, driver.Statement{StartLine: 1})
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var schema, name string
+		var st stat
+		if err := rows.Scan(&schema, &name, &st.created, &st.rows); err != nil {
+			return nil, s.execErr(ctx, err, driver.Statement{StartLine: 1})
+		}
+		stats[schema+"\x00"+name] = st
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.execErr(ctx, err, driver.Statement{StartLine: 1})
+	}
+	for i := range objs {
+		r := objs[i].Ref
+		key := r.Schema + "\x00" + r.Name
+		if r.Kind == driver.KindDatabase {
+			key = "\x00" + r.Database
+		}
+		st, ok := stats[key]
+		if !ok {
+			continue
+		}
+		objs[i].Created = st.created.Format(time.RFC3339)
+		if st.rows.Valid {
+			n := st.rows.Int64
+			objs[i].Rows = &n
+		}
+	}
+	return objs, nil
 }

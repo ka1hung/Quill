@@ -46,8 +46,16 @@ function serverNode(s: ServerNode): TreeNode {
 }
 
 /** 物件總管（F8）：伺服器 › 資料庫 › 資料表／檢視／可程式性 …，展開時才向伺服器查詢。 */
-export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: UserError) => void; actions: ExplorerActions }>(function ObjectExplorer(
-  { onError, actions },
+export const ObjectExplorer = forwardRef<
+  ObjectExplorerHandle,
+  {
+    onError: (e: UserError) => void;
+    actions: ExplorerActions;
+    /** 選取的節點改變（物件總管詳細資料跟著顯示）；supportsAlter 同右鍵選單。 */
+    onSelect?: (n: TreeNode | undefined, supportsAlter: boolean) => void;
+  }
+>(function ObjectExplorer(
+  { onError, actions, onSelect },
   ref,
 ) {
   const { t } = useI18n();
@@ -161,6 +169,9 @@ export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: Us
 
   const serverOf = (n: TreeNode) => servers.find((s) => s.id === n.serverId);
   const selectedNode = rows.find((r) => r.key === selected);
+  useEffect(() => {
+    if (selectedNode) onSelect?.(selectedNode, serverOf(selectedNode)?.driver !== "sqlite");
+  }, [selectedNode?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectedIndex = selectedNode ? rows.indexOf(selectedNode) : -1;
 
   const scrollIntoView = (i: number) => {

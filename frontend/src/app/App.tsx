@@ -46,6 +46,7 @@ import { syncHistorySettings } from "./settings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { UndoToast } from "./UndoToast";
 import { TemplateBrowser } from "../templates/TemplateBrowser";
+import { DetailsView } from "../explorer/DetailsView";
 import { RegisteredServers } from "../registered/RegisteredServers";
 import { RegisterDialog } from "../registered/RegisterDialog";
 import type { RegisteredServer } from "../../bindings/quill/internal/service/models";
@@ -120,6 +121,12 @@ function Shell() {
   const [registeredRev, setRegisteredRev] = useState(0);
   // 範本總管（Ctrl+Alt+T）：停靠在右側
   const [showTemplates, setShowTemplates] = useState(false);
+  // 物件總管詳細資料（F7）：文件區的一個分頁，內容跟著物件總管的選取
+  const [showDetails, setShowDetails] = useState(false);
+  const [detailsSel, setDetailsSel] = useState<{
+    node?: TreeNode;
+    supportsAlter: boolean;
+  }>({ supportsAlter: true });
   const [registerFrom, setRegisterFrom] = useState<{
     driver: string;
     server: string;
@@ -135,7 +142,9 @@ function Shell() {
   );
   const tabsRef = useRef(tabs);
   const activeRef = useRef(active);
+  const activeIdRef = useRef(activeId);
   useEffect(() => {
+    activeIdRef.current = activeId;
     tabsRef.current = tabs;
     activeRef.current = active;
     tabs.forEach((tab, i) => (tab.model.order = i)); // 自動保存還原時的分頁順序
@@ -452,6 +461,15 @@ function Shell() {
     }
   };
 
+  const closeDetails = () => {
+    setShowDetails(false);
+    setActiveId((cur) =>
+      cur === DETAILS_ID
+        ? tabsRef.current[tabsRef.current.length - 1]?.model.id
+        : cur,
+    );
+  };
+
   const explorerActions: ExplorerActions = {
     newQuery: (n) => void openFromExplorer(n),
     script: (n, kind: ScriptKind, target) => {
@@ -541,7 +559,15 @@ function Shell() {
     "view.history": () => setShowHistory(true),
     "view.registeredServers": () => setShowRegistered((v) => !v),
     "view.templateExplorer": () => setShowTemplates((v) => !v),
+    "view.details": () => {
+      setShowDetails(true);
+      setActiveId(DETAILS_ID);
+    },
     "tab.close": () => {
+      if (activeIdRef.current === DETAILS_ID) {
+        closeDetails();
+        return;
+      }
       const id = activeRef.current?.model.id;
       if (id) void closeTab(id);
     },
@@ -682,6 +708,9 @@ function Shell() {
                     ref={explorer}
                     onError={setError}
                     actions={explorerActions}
+                    onSelect={(node, supportsAlter) =>
+                      setDetailsSel({ node, supportsAlter })
+                    }
                   />
                 </div>
               ) : null}
@@ -708,6 +737,26 @@ function Shell() {
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
+            {showDetails ? (
+              <div
+                className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${activeId === DETAILS_ID ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
+                onMouseDown={(e) => {
+                  if (e.button === 1) closeDetails();
+                  else setActiveId(DETAILS_ID);
+                }}
+              >
+                <span className="truncate">
+                  {t("term.objectExplorerDetails")}
+                </span>
+                <button
+                  className="opacity-50 hover:opacity-100"
+                  title={t("tab.close")}
+                  onClick={(e) => (e.stopPropagation(), closeDetails())}
+                >
+                  ×
+                </button>
+              </div>
+            ) : null}
             {tabs.map((tab) => (
               <div
                 key={tab.model.id}
@@ -732,6 +781,18 @@ function Shell() {
             ))}
           </div>
           <div className="relative min-h-0 flex-1">
+            {showDetails ? (
+              <div
+                className={`h-full ${activeId === DETAILS_ID ? "" : "hidden"}`}
+              >
+                <DetailsView
+                  node={detailsSel.node}
+                  supportsAlter={detailsSel.supportsAlter}
+                  actions={explorerActions}
+                  onError={setError}
+                />
+              </div>
+            ) : null}
             {tabs.map((tab) =>
               tab.edit ? (
                 <EditWindow
@@ -754,7 +815,7 @@ function Shell() {
                 />
               ),
             )}
-            {tabs.length === 0 ? (
+            {tabs.length === 0 && !showDetails ? (
               <div className="p-6 text-fg-muted">{t("empty.title")}</div>
             ) : null}
           </div>
@@ -845,6 +906,9 @@ function Shell() {
     </div>
   );
 }
+
+/** 物件總管詳細資料分頁的 id（不是查詢視窗）。 */
+const DETAILS_ID = "details";
 
 export default function App() {
   return (

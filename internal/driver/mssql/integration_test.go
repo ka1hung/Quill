@@ -312,3 +312,41 @@ func TestIntegrationEndTransactions(t *testing.T) {
 		t.Fatalf("after rollback = %d", n)
 	}
 }
+
+func TestIntegrationDetails(t *testing.T) {
+	s := open(t, testConfig(t))
+	run(t, s, `
+IF DB_ID('QuillTest') IS NULL CREATE DATABASE QuillTest
+GO
+USE QuillTest
+IF OBJECT_ID('dbo.det') IS NOT NULL DROP TABLE dbo.det
+CREATE TABLE dbo.det (id int PRIMARY KEY)
+INSERT dbo.det VALUES (1), (2), (3)
+`)
+	ctx := context.Background()
+	objs, err := s.Details(ctx, driver.ObjectRef{Kind: driver.KindFolder, Folder: driver.FolderTables, Database: "QuillTest"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, o := range objs {
+		if o.Ref.Name == "det" {
+			found = true
+			if o.Rows == nil || *o.Rows != 3 || o.Created == "" {
+				t.Fatalf("det %+v", o)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("det not listed")
+	}
+	dbs, err := s.Details(ctx, driver.ObjectRef{Kind: driver.KindFolder, Folder: driver.FolderDatabases})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range dbs {
+		if o.Ref.Database == "QuillTest" && (o.Created == "" || o.Rows != nil) {
+			t.Fatalf("db %+v", o)
+		}
+	}
+}

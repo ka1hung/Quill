@@ -387,3 +387,22 @@ func (s *Session) Catalog(ctx context.Context, database string) ([]driver.Catalo
 	}
 	return out, nil
 }
+
+// Details 同 ListObjects，另附資料表的資料列數（SQLite 不記錄建立日期）。
+// 資料列數以 COUNT(*) 計算，大型資料表較慢，ctx 取消時中止。
+func (s *Session) Details(ctx context.Context, parent driver.ObjectRef) ([]driver.Object, error) {
+	objs, err := s.ListObjects(ctx, parent)
+	if err != nil || parent.Kind != driver.KindFolder || parent.Folder != driver.FolderTables {
+		return objs, err
+	}
+	for i := range objs {
+		r := objs[i].Ref
+		var n int64
+		// 識別碼無法參數化：名稱來自 pragma_table_list，以 quoteIdent 引用
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM `+quoteIdent(r.Database)+`.`+quoteIdent(r.Name)).Scan(&n); err != nil {
+			return nil, wrapErr(err)
+		}
+		objs[i].Rows = &n
+	}
+	return objs, nil
+}
