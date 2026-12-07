@@ -870,7 +870,7 @@ function Shell() {
           </>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
+          <div className="flex min-h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
             {showDetails ? (
               <div
                 className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${activeId === DETAILS_ID ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
