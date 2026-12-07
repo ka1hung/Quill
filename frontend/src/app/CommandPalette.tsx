@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import keymapJson from "../keymap/keymap.json";
 import { detectPlatform, macCtrlEnabled, runCommand, setMacCtrlEnabled, shortcutLabel, useCommands, useModal, type Command } from "../keymap/keymap";
 import { lookup, translate, useI18n } from "../i18n";
+import { getSetting, setSetting } from "./settings";
 
 /** 不出現在指令面板的指令：對話框內部、游標移動類。 */
 const HIDDEN = /^(dialog\.|editor\.box|palette\.open$)/;
@@ -42,6 +43,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       .map((cmd) => {
         let label = lookup(locale, `cmd.${cmd}`) ?? cmd;
         if (cmd === "settings.macCtrl") label += `：${macCtrlEnabled() ? t("palette.on") : t("palette.off")}`;
+        if (cmd === "settings.cursorStatement") label += `：${getSetting("cursorStatement") ? t("palette.on") : t("palette.off")}`;
         return { cmd, label, alt: lookup(other, `cmd.${cmd}`) ?? "", shortcut: shortcutLabel(cmd, platform) };
       })
       .sort((a, b) => a.label.localeCompare(b.label, locale));
@@ -55,6 +57,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     onClose();
     if (cmd === "settings.macCtrl") {
       setMacCtrlEnabled(!macCtrlEnabled());
+      return;
+    }
+    if (cmd === "settings.cursorStatement") {
+      setSetting("cursorStatement", !getSetting("cursorStatement"));
       return;
     }
     prevFocus.current?.focus();

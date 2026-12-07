@@ -60,6 +60,8 @@ const en: Messages = {
   "tab.untitled": "SQLQuery{n}.sql",
   "tab.notConnected": "not connected",
   "cmd.query.execute": "Execute",
+  "cmd.query.executeCurrent": "Execute Statement at Cursor",
+  "cmd.settings.cursorStatement": "Ctrl+Shift+E executes statement at cursor",
   "cmd.query.cancel": "Cancel Executing Query",
   "cmd.query.new": "New Query",
   "cmd.file.open": "Open File",

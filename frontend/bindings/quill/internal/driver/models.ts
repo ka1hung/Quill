@@ -418,6 +418,34 @@ export enum ScriptKind {
 };
 
 /**
+ * Statement 是切句後的一段可執行 SQL。
+ */
+export interface Statement {
+    "text": string;
+
+    /**
+     * Repeat 是執行次數（MSSQL 的 `GO 5`）；0 或 1 都表示執行一次。
+     */
+    "repeat"?: number;
+
+    /**
+     * StartLine 是 Text 在原始指令碼中的起始行（從 1 起算），用來把錯誤行號換算回編輯器行號。
+     */
+    "startLine": number;
+
+    /**
+     * Start、End 是 Text 在原始指令碼中的位元組位移 [Start, End)。
+     */
+    "start": number;
+    "end": number;
+
+    /**
+     * Args 是具名參數（@名稱 → 值），例如「執行預存程序」對話框的輸入值。
+     */
+    "args"?: { [_ in string]?: any } | null;
+}
+
+/**
  * TableInfo 描述資料表或檢視的結構，供編輯前 200 列、指令碼產生與 IntelliSense 使用。
  */
 export interface TableInfo {

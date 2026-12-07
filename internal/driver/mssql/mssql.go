@@ -77,6 +77,10 @@ func (s *Session) Split(sqlText string) []driver.Statement {
 	return splitter.Split(sqlText, splitter.MSSQL)
 }
 
+func (s *Session) StatementAt(sqlText string, offset int) (driver.Statement, bool) {
+	return splitter.StatementAt(sqlText, splitter.MSSQL, offset)
+}
+
 func (s *Session) Close() error {
 	err := s.conn.Close()
 	if e := s.db.Close(); err == nil {

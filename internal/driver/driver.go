@@ -21,6 +21,8 @@ type Session interface {
 	Describe(ctx context.Context, obj ObjectRef) (*TableInfo, error)
 	// Split 依該資料庫的規則把指令碼切成語句（MSSQL：GO 分批；SQLite：分號）。
 	Split(sql string) []Statement
+	// StatementAt 回傳游標（位元組位移）所在的語句（Ctrl+Shift+E「只執行游標所在語句」）。
+	StatementAt(sql string, offset int) (Statement, bool)
 	// Execute 執行一個語句，結果透過 sink 串流回傳。ctx 取消時必須盡快中止。
 	Execute(ctx context.Context, st Statement, sink ResultSink) error
 	UseDatabase(ctx context.Context, name string) error

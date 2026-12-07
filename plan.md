@@ -142,7 +142,7 @@ type ResultSink interface {
 - [x] 快捷鍵：依附錄 A 建立 `keymap.json`；Mac 上 Cmd 版與 Ctrl 原版兩組都綁（Ctrl 版在編輯器內優先於 macOS Emacs 式游標鍵，可在設定關閉）
 - [x] IntelliSense：表名、欄名、別名解析（`別名.` 出欄位）、Ctrl+Shift+R 重新整理快取
 - [x] 指令面板：Windows Ctrl+Q、Mac Cmd+Shift+P
-- [ ] Ctrl+Shift+E 只執行游標所在語句（加值，可關閉）
+- [x] Ctrl+Shift+E 只執行游標所在語句（加值，可關閉）
 - [ ] 自動保存所有查詢視窗內容；查詢歷史（時間、連線、耗時、列數，可搜尋、可重跑）
 
 **驗收**：請一位習慣 SSMS 的同事不看說明完成「連線 → 找表 → 選取前 1000 列 → 改一筆 → 匯出」。

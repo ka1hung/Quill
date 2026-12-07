@@ -8,6 +8,7 @@ import type { QueryModel } from "./model";
 import { useCommands } from "../keymap/keymap";
 import { lookup, useI18n } from "../i18n";
 import { systemQuery } from "./system";
+import { getSetting } from "../app/settings";
 
 export interface QueryWindowHandle {
   execute(): void;
@@ -76,6 +77,22 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
     };
   }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Ctrl+Shift+E：只執行游標所在的語句（由 Go 端依該連線的切句規則判斷）。 */
+  const executeCurrent = async () => {
+    const e = editor.current;
+    if (!e || !getSetting("cursorStatement")) return;
+    const text = e.getText();
+    try {
+      const [st, ok] = await QueryService.StatementAt(model.id, text, e.getCursor());
+      if (!ok || !st.text.trim()) return;
+      // 選取該語句（同選取後按 F5 的效果），結果的錯誤行號也對得回編輯器
+      e.selectLines(st.startLine, st.startLine + st.text.split("\n").length - 1);
+      void model.execute(st.text, st.startLine, undefined, t("toolbar.saveResults"));
+    } catch (err) {
+      onError?.(err);
+    }
+  };
+
   /** 內建系統查詢（Alt+F1、Ctrl+1、Ctrl+2）：結果顯示在這個視窗，不改動編輯器內容。 */
   const runSystem = (text: string, args?: Record<string, string | null>) => {
     if (!model.getSnapshot().conn) {
@@ -95,6 +112,10 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
   useCommands(
     {
       "query.execute": execute,
+      "query.executeCurrent": () => {
+        if (!model.getSnapshot().conn) onNeedConnect?.(() => void executeCurrent());
+        else void executeCurrent();
+      },
       "query.cancel": () => model.cancel(),
       "results.toggle": () => model.toggleResults(),
       "file.save": () => save(false),

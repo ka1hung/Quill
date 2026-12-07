@@ -61,6 +61,8 @@ const zhTW = {
   "tab.untitled": "SQLQuery{n}.sql",
   "tab.notConnected": "未連線",
   "cmd.query.execute": "執行",
+  "cmd.query.executeCurrent": "只執行游標所在語句",
+  "cmd.settings.cursorStatement": "Ctrl+Shift+E 只執行游標所在語句",
   "cmd.query.cancel": "取消執行查詢",
   "cmd.query.new": "新增查詢",
   "cmd.file.open": "開啟檔案",

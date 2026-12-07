@@ -25,5 +25,6 @@ export type {
     ObjectRef,
     Parameter,
     RowEdit,
+    Statement,
     TableInfo
 } from "./models.js";

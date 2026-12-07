@@ -134,3 +134,17 @@ func TestDoneReportsDatabase(t *testing.T) {
 		t.Fatalf("database = %q", done.Database)
 	}
 }
+
+func TestStatementAt(t *testing.T) {
+	s, _ := setup(t)
+	text := "SELECT '中文😀';\nSELECT 2;"
+	// UTF-16 位移：第二句的 S（中文 2 個單位、emoji 2 個單位）
+	off := len([]rune("SELECT '中文")) + 2 + len("';\n")
+	st, ok, err := s.StatementAt("w1", text, off)
+	if err != nil || !ok || st.Text != "SELECT 2" || st.StartLine != 2 {
+		t.Fatalf("got %+v %v %v", st, ok, err)
+	}
+	if got := utf16ToByte("a😀b", 3); got != len("a😀") {
+		t.Fatalf("utf16ToByte = %d", got)
+	}
+}

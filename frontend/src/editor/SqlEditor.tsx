@@ -17,6 +17,10 @@ export interface SqlEditorHandle {
   /** 有選取範圍時回傳選取文字，否則回傳整份內容；baseLine 為起始行（從 1 起算）。 */
   getExecutionText(): { text: string; baseLine: number };
   getText(): string;
+  /** 游標位置（UTF-16 位移）。 */
+  getCursor(): number;
+  /** 選取指定行範圍（從 1 起算），讓使用者看到實際執行的語句。 */
+  selectLines(from: number, to: number): void;
   /** Alt+F1 等指令的對象：選取文字，或游標所在的物件名稱。 */
   getSelectedObject(): string;
   setText(text: string): void;
@@ -168,6 +172,15 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
       return { text: v.state.sliceDoc(sel.from, sel.to), baseLine: v.state.doc.lineAt(sel.from).number };
     },
     getText: () => view.current?.state.doc.toString() ?? "",
+    getCursor: () => view.current?.state.selection.main.head ?? 0,
+    selectLines(from: number, to: number) {
+      const v = view.current;
+      if (!v) return;
+      const doc = v.state.doc;
+      const a = doc.line(Math.min(Math.max(from, 1), doc.lines)).from;
+      const b = doc.line(Math.min(Math.max(to, 1), doc.lines)).to;
+      v.dispatch({ selection: EditorSelection.single(a, b), scrollIntoView: true });
+    },
     getSelectedObject: () => (view.current ? selectedObject(view.current.state) : ""),
     setText(text: string) {
       const v = view.current;

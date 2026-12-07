@@ -126,6 +126,14 @@ export function SetMaxRows(n: number): $CancellablePromise<void> {
 }
 
 /**
+ * StatementAt 回傳游標所在的語句（Ctrl+Shift+E）。offset 是編輯器的 UTF-16 位移。
+ * 找不到語句時 ok 為 false。
+ */
+export function StatementAt(windowID: string, sqlText: string, offset: number): $CancellablePromise<[driver$0.Statement, boolean]> {
+    return $Call.ByID(2078909577, windowID, sqlText, offset);
+}
+
+/**
  * UseDatabase 切換查詢視窗目前的資料庫（工具列下拉，等同執行 USE）。
  */
 export function UseDatabase(windowID: string, name: string): $CancellablePromise<$models.ConnInfo> {

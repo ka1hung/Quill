@@ -406,6 +406,33 @@ func (s *QueryService) FetchText(windowID, runID string, offset, limit int) ([]T
 	return out, nil
 }
 
+// StatementAt 回傳游標所在的語句（Ctrl+Shift+E）。offset 是編輯器的 UTF-16 位移。
+// 找不到語句時 ok 為 false。
+func (s *QueryService) StatementAt(windowID, sqlText string, offset int) (st driver.Statement, ok bool, err error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return driver.Statement{}, false, err
+	}
+	st, ok = w.sess.StatementAt(sqlText, utf16ToByte(sqlText, offset))
+	return st, ok, nil
+}
+
+// utf16ToByte 把 JavaScript 字串位移（UTF-16 單位）換成 Go 字串的位元組位移。
+func utf16ToByte(s string, units int) int {
+	n := 0
+	for i, r := range s {
+		if n >= units {
+			return i
+		}
+		if r >= 0x10000 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return len(s)
+}
+
 // Catalog 回傳查詢視窗指定資料庫（空字串＝目前資料庫）的物件與資料行，供 IntelliSense 使用（Ctrl+Shift+R 重新讀取）。
 func (s *QueryService) Catalog(ctx context.Context, windowID, db string) ([]driver.CatalogObject, error) {
 	w, err := s.window(windowID)
