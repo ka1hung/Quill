@@ -40,5 +40,7 @@ describe("keymap", () => {
     expect(mac.get("Cmd+E")).toBe("query.execute");
     expect(mac.get("Ctrl+E")).toBe("query.execute");
     expect(mac.get("Cmd+.")).toBe("query.cancel");
+    // 限定區域的綁定不進全域表
+    expect(buildLookup("win", "explorer").get("F5")).toBe("explorer.refresh");
   });
 });

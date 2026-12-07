@@ -14,6 +14,11 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const AppOpenFiles = "app:open-files";
 
 /**
+ * Name of the custom event "explorer:servers".
+ */
+export const ExplorerServers = "explorer:servers";
+
+/**
  * Name of the custom event "query:done".
  */
 export const QueryDone = "query:done";

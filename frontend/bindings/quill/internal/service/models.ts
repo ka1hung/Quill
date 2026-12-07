@@ -120,3 +120,27 @@ export interface SavedConnection {
      */
     "hasPassword": boolean;
 }
+
+/**
+ * ServerNode 是物件總管最上層的一個伺服器（或 SQLite 檔案）。
+ */
+export interface ServerNode {
+    "id": string;
+    "label": string;
+    "driver": string;
+
+    /**
+     * MSSQL 伺服器名稱或 SQLite 檔案路徑
+     */
+    "server": string;
+    "user"?: string;
+    "color"?: string;
+    "readOnly": boolean;
+}
+
+/**
+ * ServersEvent 是 EventExplorerServers 的內容。
+ */
+export interface ServersEvent {
+    "servers": ServerNode[] | null;
+}

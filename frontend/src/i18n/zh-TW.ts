@@ -118,6 +118,26 @@ const zhTW = {
   "connect.removeSaved": "從清單移除",
   "connect.windowsLoginHint": "網域\\帳號",
   "toolbar.connect": "連接",
+
+  // 物件總管
+  "explorer.filter": "篩選（名稱）",
+  "explorer.empty": "尚未連線。按「連接」或開啟 SQLite 檔案。",
+  "explorer.null": "Null",
+  "explorer.notNull": "非 Null",
+  "explorer.unique": "唯一",
+  "explorer.nonUnique": "非唯一",
+  "explorer.folder.databases": "資料庫",
+  "explorer.folder.systemDatabases": "系統資料庫",
+  "explorer.folder.tables": "資料表",
+  "explorer.folder.views": "檢視",
+  "explorer.folder.programmability": "可程式性",
+  "explorer.folder.procedures": "預存程序",
+  "explorer.folder.functions": "函數",
+  "explorer.folder.columns": "資料行",
+  "explorer.folder.keys": "索引鍵",
+  "explorer.folder.constraints": "條件約束",
+  "explorer.folder.triggers": "觸發程序",
+  "explorer.folder.indexes": "索引",
   "dialog.error": "錯誤",
 
   // Go 端訊息代碼（driver.Message.Code）；{0}、{1} 依序代入參數

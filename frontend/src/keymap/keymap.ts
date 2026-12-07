@@ -7,6 +7,8 @@ export type Command = Exclude<keyof typeof keymapJson, "$comment">;
 interface Entry {
   win: string[];
   mac?: string[];
+  /** 只在焦點位於 data-keymap-context="<when>" 的區域內生效。 */
+  when?: string;
 }
 
 export type Platform = "win" | "mac";
@@ -84,9 +86,10 @@ export function comboFromEvent(e: Pick<KeyboardEvent, "code" | "key" | "ctrlKey"
 const entries = Object.entries(keymapJson).filter(([k]) => k !== "$comment") as [Command, Entry][];
 
 /** 建立組合鍵 → 指令的對照表。 */
-export function buildLookup(platform: Platform): Map<string, Command> {
+export function buildLookup(platform: Platform, when?: string): Map<string, Command> {
   const map = new Map<string, Command>();
   for (const [cmd, entry] of entries) {
+    if (entry.when !== when) continue;
     for (const combo of bindingsFor(entry, platform)) map.set(combo, cmd);
   }
   return map;
@@ -119,8 +122,15 @@ export function useModal(active = true): void {
 /** 由頂層呼叫一次：在擷取階段攔截快捷鍵（先於 CodeMirror 等元件）。 */
 export function installKeymap(platform: Platform = detectPlatform()): () => void {
   const lookup = buildLookup(platform);
+  const contexts = new Map<string, Map<string, Command>>();
+  for (const [, entry] of entries) {
+    if (entry.when && !contexts.has(entry.when)) contexts.set(entry.when, buildLookup(platform, entry.when));
+  }
   const onKey = (e: KeyboardEvent) => {
-    const cmd = lookup.get(comboFromEvent(e));
+    const combo = comboFromEvent(e);
+    const target = e.target instanceof Element ? e.target : document.activeElement;
+    const ctx = target?.closest("[data-keymap-context]")?.getAttribute("data-keymap-context") ?? "";
+    const cmd = contexts.get(ctx)?.get(combo) ?? lookup.get(combo);
     if (!cmd) return;
     if (modalDepth > 0 && !cmd.startsWith("dialog.")) return;
     const stack = handlers.get(cmd);

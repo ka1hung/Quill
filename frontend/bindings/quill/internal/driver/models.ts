@@ -42,6 +42,37 @@ export interface Column {
 }
 
 /**
+ * ColumnBrief 是物件總管資料行節點的摘要。
+ */
+export interface ColumnBrief {
+    "type": string;
+    "nullable": boolean;
+    "pk"?: boolean;
+    "fk"?: boolean;
+}
+
+/**
+ * ColumnInfo 是資料表欄位的結構資訊。
+ */
+export interface ColumnInfo {
+    "name": string;
+
+    /**
+     * 完整型別，例如 nvarchar(50)、decimal(18,2)
+     */
+    "type": string;
+    "nullable": boolean;
+    "default"?: string;
+    "identity"?: boolean;
+    "computed"?: boolean;
+
+    /**
+     * MSSQL MS_Description
+     */
+    "description"?: string;
+}
+
+/**
  * ConnConfig 是開啟連線所需的設定。
  * 
  * Password 只在記憶體中傳遞（來源為 internal/secret 或使用者當場輸入），
@@ -99,6 +130,49 @@ export enum EncryptMode {
     EncryptMandatory = "mandatory",
     EncryptStrict = "strict",
 };
+
+/**
+ * FolderKind 標示資料夾節點的內容。
+ */
+export enum FolderKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    FolderDatabases = "databases",
+    FolderSystemDatabases = "systemDatabases",
+    FolderTables = "tables",
+    FolderViews = "views",
+    FolderProgrammability = "programmability",
+    FolderProcedures = "procedures",
+    FolderFunctions = "functions",
+    FolderColumns = "columns",
+    FolderKeys = "keys",
+    FolderConstraints = "constraints",
+    FolderTriggers = "triggers",
+    FolderIndexes = "indexes",
+};
+
+/**
+ * ForeignKey 是一個外鍵條件約束。
+ */
+export interface ForeignKey {
+    "name": string;
+    "columns": string[] | null;
+    "refTable": ObjectRef;
+    "refColumns": string[] | null;
+}
+
+/**
+ * IndexInfo 是一個索引。
+ */
+export interface IndexInfo {
+    "name": string;
+    "columns": string[] | null;
+    "unique": boolean;
+    "primary": boolean;
+}
 
 /**
  * Message 是訊息分頁中的一則訊息。
@@ -170,3 +244,86 @@ export enum MessageKind {
     MsgWarning = "warning",
     MsgError = "error",
 };
+
+/**
+ * Object 是物件總管中的一個節點。資料夾節點的顯示文字由前端依 Ref.Folder 翻譯。
+ */
+export interface $Object {
+    "ref": ObjectRef;
+
+    /**
+     * 顯示名稱，例如 `dbo.Orders`、`Id`
+     */
+    "label": string;
+    "hasChildren": boolean;
+
+    /**
+     * Column 只在資料行節點提供，前端據此組出 `Id (PK, int, 非 Null)`。
+     */
+    "column"?: ColumnBrief | null;
+
+    /**
+     * Unique 只在索引節點提供。
+     */
+    "unique"?: boolean;
+}
+
+/**
+ * ObjectKind 是物件總管節點的種類。
+ */
+export enum ObjectKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    KindServer = "server",
+    KindDatabase = "database",
+
+    /**
+     * 資料表、檢視、可程式性、資料行、索引鍵……等資料夾
+     */
+    KindFolder = "folder",
+    KindTable = "table",
+    KindView = "view",
+    KindColumn = "column",
+    KindKey = "key",
+    KindConstraint = "constraint",
+    KindTrigger = "trigger",
+    KindIndex = "index",
+    KindProcedure = "procedure",
+    KindFunction = "function",
+};
+
+/**
+ * ObjectRef 定位物件總管中的一個節點。根節點（伺服器）為零值。
+ */
+export interface ObjectRef {
+    "kind"?: ObjectKind;
+
+    /**
+     * Kind == KindFolder 時使用
+     */
+    "folder"?: FolderKind;
+    "database"?: string;
+    "schema"?: string;
+
+    /**
+     * Table 是子物件（資料行、索引、觸發程序…）所屬的資料表或檢視。
+     */
+    "table"?: string;
+    "name"?: string;
+}
+
+/**
+ * TableInfo 描述資料表或檢視的結構，供編輯前 200 列、指令碼產生與 IntelliSense 使用。
+ */
+export interface TableInfo {
+    "ref": ObjectRef;
+    "columns": ColumnInfo[] | null;
+    "primaryKey"?: string[] | null;
+    "uniqueKeys"?: (string[] | null)[] | null;
+    "foreignKeys"?: ForeignKey[] | null;
+    "indexes"?: IndexInfo[] | null;
+    "triggers"?: string[] | null;
+}

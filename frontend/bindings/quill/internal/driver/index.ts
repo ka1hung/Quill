@@ -4,11 +4,20 @@
 export {
     AuthMethod,
     EncryptMode,
-    MessageKind
+    FolderKind,
+    MessageKind,
+    ObjectKind
 } from "./models.js";
 
 export type {
     Column,
+    ColumnBrief,
+    ColumnInfo,
     ConnConfig,
-    Message
+    ForeignKey,
+    IndexInfo,
+    Message,
+    $Object,
+    ObjectRef,
+    TableInfo
 } from "./models.js";

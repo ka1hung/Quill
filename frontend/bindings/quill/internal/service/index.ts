@@ -3,10 +3,12 @@
 
 import * as AppService from "./appservice.js";
 import * as ConnectionService from "./connectionservice.js";
+import * as ExplorerService from "./explorerservice.js";
 import * as QueryService from "./queryservice.js";
 export {
     AppService,
     ConnectionService,
+    ExplorerService,
     QueryService
 };
 
@@ -17,5 +19,7 @@ export type {
     OpenFilesEvent,
     ResultSetEvent,
     RowsEvent,
-    SavedConnection
+    SavedConnection,
+    ServerNode,
+    ServersEvent
 } from "./models.js";

@@ -97,6 +97,9 @@ type QueryService struct {
 
 	mu      sync.Mutex
 	windows map[string]*window
+
+	// onConnected 在查詢視窗連線成功後呼叫（物件總管據此加入伺服器）。
+	onConnected func(cfg driver.ConnConfig, color string)
 }
 
 type window struct {
@@ -167,6 +170,9 @@ func (s *QueryService) connect(ctx context.Context, windowID string, cfg driver.
 	s.mu.Unlock()
 	if old != nil {
 		old.close()
+	}
+	if s.onConnected != nil {
+		s.onConnected(cfg, color)
 	}
 	return info, nil
 }

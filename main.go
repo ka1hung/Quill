@@ -31,6 +31,7 @@ func init() {
 	application.RegisterEvent[service.MessageEvent](service.EventMessage)
 	application.RegisterEvent[service.DoneEvent](service.EventDone)
 	application.RegisterEvent[service.OpenFilesEvent](service.EventOpenFiles)
+	application.RegisterEvent[service.ServersEvent](service.EventExplorerServers)
 }
 
 // marshalError 把服務方法回傳的錯誤轉為 {"code","message","suggestion","detail"}，
@@ -56,6 +57,7 @@ func main() {
 	appSvc := service.NewAppService(emitter)
 	st := openStore()
 	conns := service.NewConnectionService(st, query)
+	explorer := service.NewExplorerService(emitter, query)
 
 	app = application.New(application.Options{
 		Name:        "Quill",
@@ -64,6 +66,7 @@ func main() {
 			application.NewService(query),
 			application.NewService(appSvc),
 			application.NewService(conns),
+			application.NewService(explorer),
 		},
 		// 檔案關聯：雙擊 .db 等檔案開啟（Windows 由命令列參數、macOS 由系統事件傳入）
 		FileAssociations: service.SQLiteExtensions(),

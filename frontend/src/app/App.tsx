@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Dialogs, Events } from "@wailsio/runtime";
-import { AppService } from "../../bindings/quill/internal/service";
+import { AppService, ExplorerService } from "../../bindings/quill/internal/service";
+import { ObjectExplorer, type ObjectExplorerHandle } from "../explorer/ObjectExplorer";
 import { I18nProvider, useI18n } from "../i18n";
 import { installKeymap, useCommands } from "../keymap/keymap";
 import { QueryModel, installQueryEvents, registerModel, unregisterModel } from "../query/model";
@@ -41,6 +42,9 @@ function Shell() {
   const [activeId, setActiveId] = useState<string>();
   const [error, setError] = useState<UserError>();
   // 「連接到伺服器」對話框：連線給哪個查詢視窗、連上後要做什麼
+  const [showExplorer, setShowExplorer] = useState(true);
+  const [explorerWidth, setExplorerWidth] = useState(280);
+  const explorer = useRef<ObjectExplorerHandle>(null);
   const [connectFor, setConnectFor] = useState<{ model: QueryModel; then?: () => void }>();
   const active = tabs.find((x) => x.model.id === activeId);
   const activeSnap = useSyncExternalStore(
@@ -76,9 +80,18 @@ function Shell() {
   /** 新增查詢：與目前視窗連到同一個資料庫（同 SSMS）；目前沒有連線時開啟「連接到伺服器」。 */
   const newQuery = useCallback(async () => {
     const src = activeRef.current?.model;
+    // 焦點在物件總管時，新增查詢連到選取的伺服器與資料庫（同 SSMS）
+    const inExplorer = document.activeElement?.closest('[data-keymap-context="explorer"]');
+    const sel = inExplorer ? explorer.current?.selection() : undefined;
     const model = new QueryModel();
     addTab({ model });
-    if (src?.getSnapshot().conn) await model.duplicateFrom(src);
+    if (sel) {
+      try {
+        model.setConn(await ExplorerService.OpenQuery(sel.serverId, model.id, sel.database ?? ""));
+      } catch (e) {
+        setError(toUserError(e));
+      }
+    } else if (src?.getSnapshot().conn) await model.duplicateFrom(src);
     else setConnectFor({ model });
   }, [addTab]);
 
@@ -140,7 +153,12 @@ function Shell() {
     }
   }, [openPaths, t]);
 
-  useCommands({ "query.new": () => void newQuery(), "file.open": () => void openDialog(), "server.connect": connectDialog });
+  useCommands({ "query.new": () => void newQuery(), "file.open": () => void openDialog(), "server.connect": connectDialog,
+    "view.objectExplorer": () => {
+      setShowExplorer(true);
+      requestAnimationFrame(() => explorer.current?.focus());
+    },
+  });
 
   // 啟動：安裝快捷鍵與事件、處理啟動前收到的檔案（檔案關聯、拖曳）
   useEffect(() => {
@@ -171,34 +189,60 @@ function Shell() {
   return (
     <div className="flex h-full flex-col bg-surface text-fg" data-file-drop-target>
       <Toolbar running={activeSnap?.status === "running"} />
-      <div className="flex h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
-        {tabs.map((tab) => (
-          <div
-            key={tab.model.id}
-            className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${tab.model.id === activeId ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
-            onMouseDown={(e) => {
-              if (e.button === 1) closeTab(tab.model.id);
-              else setActiveId(tab.model.id);
-            }}
-          >
-            <TabTitle tab={tab} />
-            <button className="opacity-50 hover:opacity-100" title={t("tab.close")} onClick={(e) => (e.stopPropagation(), closeTab(tab.model.id))}>
-              ×
-            </button>
-          </div>
-        ))}
-      </div>
-      <div className="relative min-h-0 flex-1">
-        {tabs.map((tab) => (
-          <QueryWindow
-            key={tab.model.id}
-            model={tab.model}
-            active={tab.model.id === activeId}
-            initialText={tab.initialText}
-            onNeedConnect={(then) => setConnectFor({ model: tab.model, then })}
-          />
-        ))}
-        {tabs.length === 0 ? <div className="p-6 text-fg-muted">{t("empty.title")}</div> : null}
+      <div className="flex min-h-0 flex-1">
+        {showExplorer ? (
+          <>
+            <div className="shrink-0" style={{ width: explorerWidth }}>
+              <ObjectExplorer ref={explorer} onError={setError} />
+            </div>
+            <div
+              className="w-1 shrink-0 cursor-col-resize bg-border hover:bg-accent"
+              onPointerDown={(e) => {
+                (e.target as HTMLElement).setPointerCapture(e.pointerId);
+                const startX = e.clientX;
+                const startW = explorerWidth;
+                const move = (ev: PointerEvent) => setExplorerWidth(Math.min(800, Math.max(160, startW + ev.clientX - startX)));
+                const up = () => {
+                  window.removeEventListener("pointermove", move);
+                  window.removeEventListener("pointerup", up);
+                };
+                window.addEventListener("pointermove", move);
+                window.addEventListener("pointerup", up);
+              }}
+            />
+          </>
+        ) : null}
+        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
+          {tabs.map((tab) => (
+            <div
+              key={tab.model.id}
+              className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${tab.model.id === activeId ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
+              onMouseDown={(e) => {
+                if (e.button === 1) closeTab(tab.model.id);
+                else setActiveId(tab.model.id);
+              }}
+            >
+              <TabTitle tab={tab} />
+              <button className="opacity-50 hover:opacity-100" title={t("tab.close")} onClick={(e) => (e.stopPropagation(), closeTab(tab.model.id))}>
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="relative min-h-0 flex-1">
+          {tabs.map((tab) => (
+            <QueryWindow
+              key={tab.model.id}
+              model={tab.model}
+              active={tab.model.id === activeId}
+              initialText={tab.initialText}
+              onNeedConnect={(then) => setConnectFor({ model: tab.model, then })}
+            />
+          ))}
+          {tabs.length === 0 ? <div className="p-6 text-fg-muted">{t("empty.title")}</div> : null}
+        </div>
+        </div>
       </div>
       <StatusBar snap={activeSnap} />
       {connectFor ? (
