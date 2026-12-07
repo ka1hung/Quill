@@ -68,6 +68,9 @@ export function StatusBar({ snap }: { snap?: QuerySnapshot }) {
         {statusText}
       </div>
       {conn.readOnly ? <div className="border-l border-border px-2 font-semibold">{t("status.readOnly")}</div> : null}
+      {snap.tranCount > 0 ? (
+        <div className={`border-l border-border px-2 font-semibold ${style ? "" : "text-danger"}`}>{t("status.openTransactions", { n: snap.tranCount })}</div>
+      ) : null}
       <div className="max-w-64 truncate border-l border-border px-2" title={conn.server}>
         {server}
       </div>

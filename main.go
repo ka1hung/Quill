@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -33,6 +34,7 @@ func init() {
 	application.RegisterEvent[service.TextEvent](service.EventText)
 	application.RegisterEvent[service.OpenFilesEvent](service.EventOpenFiles)
 	application.RegisterEvent[service.ServersEvent](service.EventExplorerServers)
+	application.RegisterEvent[struct{}](service.EventCloseRequested)
 }
 
 // marshalError 把服務方法回傳的錯誤轉為 {"code","message","suggestion","detail"}，
@@ -111,6 +113,20 @@ func main() {
 	// 拖曳檔案進視窗即開（前端根元素標示 data-file-drop-target）
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		appSvc.OpenFiles(e.Context().DroppedFiles())
+	})
+
+	// 關閉主視窗：先交給前端確認（未認可的交易），確認後才真正結束
+	var allowClose atomic.Bool
+	appSvc.QuitFunc = func() {
+		allowClose.Store(true)
+		app.Quit()
+	}
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if allowClose.Load() {
+			return
+		}
+		e.Cancel()
+		app.Event.Emit(service.EventCloseRequested, struct{}{})
 	})
 
 	if err := app.Run(); err != nil {

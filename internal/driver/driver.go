@@ -32,6 +32,8 @@ type Session interface {
 	UseDatabase(ctx context.Context, name string) error
 	CurrentDatabase(ctx context.Context) (string, error)
 	OpenTranCount(ctx context.Context) (int, error)
+	// EndTransactions 認可（commit）或回復（rollback）執行連線上所有未認可的交易（關閉查詢視窗前詢問）。
+	EndTransactions(ctx context.Context, commit bool) error
 	// Script 產生物件的指令碼（物件總管右鍵「編寫…的指令碼為」、「選取前 1000 個資料列」等）。
 	Script(ctx context.Context, obj ObjectRef, kind ScriptKind) (string, error)
 	// Catalog 回傳資料庫內使用者物件與資料行，供 IntelliSense 使用（一次查完，前端快取）。

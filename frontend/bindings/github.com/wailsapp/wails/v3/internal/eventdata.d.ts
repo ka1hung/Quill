@@ -12,6 +12,7 @@ import type * as service$0 from "../../../../../quill/internal/service/models.js
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "app:close-requested": {};
             "app:open-files": service$0.OpenFilesEvent;
             "explorer:servers": service$0.ServersEvent;
             "query:done": service$0.DoneEvent;

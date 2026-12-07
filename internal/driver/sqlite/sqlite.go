@@ -262,6 +262,22 @@ func (s *Session) OpenTranCount(ctx context.Context) (int, error) {
 	return 0, nil
 }
 
+// EndTransactions 認可或回復未認可的交易（SQLite 最多一層）。
+func (s *Session) EndTransactions(ctx context.Context, commit bool) error {
+	n, err := s.OpenTranCount(ctx)
+	if err != nil || n == 0 {
+		return err
+	}
+	q := "ROLLBACK"
+	if commit {
+		q = "COMMIT"
+	}
+	if _, err := s.conn.ExecContext(ctx, q); err != nil {
+		return wrapErr(err)
+	}
+	return nil
+}
+
 // wrapErr 把 SQLite 錯誤轉為白話錯誤。
 func wrapErr(err error) *driver.Error {
 	var se *msqlite.Error

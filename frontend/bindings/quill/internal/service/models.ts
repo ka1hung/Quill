@@ -48,6 +48,11 @@ export interface DoneEvent {
      * Database 是執行後的目前資料庫（指令碼中的 USE 會改變它；工具列下拉與狀態列跟著更新）。
      */
     "database"?: string;
+
+    /**
+     * TranCount 是執行後連線上未認可的交易數（狀態列顯示；關閉視窗時詢問是否認可）。
+     */
+    "tranCount": number;
 }
 
 /**

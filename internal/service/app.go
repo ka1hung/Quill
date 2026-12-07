@@ -32,6 +32,8 @@ func SQLiteExtensions() []string { return append([]string(nil), sqliteExts...) }
 // AppService 處理與查詢無關的應用程式層功能。
 type AppService struct {
 	emit Emitter
+	// QuitFunc 真正結束程式（main 中設定；不是前端可呼叫的方法）。
+	QuitFunc func() `json:"-"`
 
 	mu      sync.Mutex
 	ready   bool     // 前端已呼叫 TakePendingFiles
@@ -40,6 +42,16 @@ type AppService struct {
 
 // NewAppService 建立服務。
 func NewAppService(emit Emitter) *AppService { return &AppService{emit: emit} }
+
+// EventCloseRequested：使用者要關閉主視窗；前端確認（未認可的交易等）後呼叫 ConfirmQuit。
+const EventCloseRequested = "app:close-requested"
+
+// ConfirmQuit 前端確認完畢後結束程式。
+func (a *AppService) ConfirmQuit() {
+	if a.QuitFunc != nil {
+		a.QuitFunc()
+	}
+}
 
 // OpenFiles 由 Go 端（拖曳、檔案關聯）呼叫：前端就緒時送事件，否則暫存。
 func (a *AppService) OpenFiles(paths []string) {

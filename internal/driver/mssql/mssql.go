@@ -280,6 +280,20 @@ func (s *Session) OpenTranCount(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// EndTransactions 認可時逐層 COMMIT 到 @@TRANCOUNT = 0（巢狀交易）；回復時一次 ROLLBACK 全部。
+func (s *Session) EndTransactions(ctx context.Context, commit bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	q := "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION"
+	if commit {
+		q = "WHILE @@TRANCOUNT > 0 COMMIT TRANSACTION"
+	}
+	if _, err := s.conn.ExecContext(ctx, q); err != nil {
+		return s.execErr(ctx, err, driver.Statement{StartLine: 1})
+	}
+	return nil
+}
+
 // QuoteIdent 以方括號括住識別碼（] 跳脫為 ]]），等同 T-SQL QUOTENAME。
 // 識別碼無法參數化；值一律使用參數。
 func QuoteIdent(s string) string {

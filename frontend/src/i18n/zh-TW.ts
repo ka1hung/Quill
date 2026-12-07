@@ -132,6 +132,8 @@ const zhTW = {
   "dialog.ok": "確定",
   "dialog.cancel": "取消",
   "dialog.close": "關閉",
+  "tran.confirmClose": "有 {n} 個未認可的交易。要在關閉視窗前認可這些交易嗎？",
+  "status.openTransactions": "未認可的交易：{n}",
   "query.confirmNoWhere": "下列語句沒有 WHERE 條件，會修改整個資料表。確定要執行嗎？",
   "query.noWhereLine": "第 {line} 行：{verb} {table}（約 {n} 個資料列）",
   "query.noWhereLineUnknown": "第 {line} 行：{verb} {table}（無法估計資料列數）",

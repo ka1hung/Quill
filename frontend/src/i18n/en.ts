@@ -128,6 +128,8 @@ const en: Messages = {
   "dialog.ok": "OK",
   "dialog.cancel": "Cancel",
   "dialog.close": "Close",
+  "tran.confirmClose": "There are {n} uncommitted transactions. Do you wish to commit these transactions before closing the window?",
+  "status.openTransactions": "Open transactions: {n}",
   "query.confirmNoWhere": "The following statements have no WHERE clause and will change the whole table. Run anyway?",
   "query.noWhereLine": "Line {line}: {verb} {table} (about {n} rows)",
   "query.noWhereLineUnknown": "Line {line}: {verb} {table} (row count unknown)",

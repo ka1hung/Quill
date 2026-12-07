@@ -281,3 +281,25 @@ func TestIntegrationReadOnlyBlocksWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationEndTransactions(t *testing.T) {
+	s := open(t, testConfig(t))
+	ctx := context.Background()
+	run(t, s, "BEGIN TRAN; BEGIN TRAN; CREATE TABLE #t(a int)")
+	if n, _ := s.OpenTranCount(ctx); n != 2 {
+		t.Fatalf("trancount = %d", n)
+	}
+	if err := s.EndTransactions(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.OpenTranCount(ctx); n != 0 {
+		t.Fatalf("after commit = %d", n)
+	}
+	run(t, s, "BEGIN TRAN")
+	if err := s.EndTransactions(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.OpenTranCount(ctx); n != 0 {
+		t.Fatalf("after rollback = %d", n)
+	}
+}

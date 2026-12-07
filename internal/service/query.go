@@ -83,6 +83,8 @@ type DoneEvent struct {
 	RowCount int64 `json:"rowCount"`
 	// Database 是執行後的目前資料庫（指令碼中的 USE 會改變它；工具列下拉與狀態列跟著更新）。
 	Database string `json:"database,omitempty"`
+	// TranCount 是執行後連線上未認可的交易數（狀態列顯示；關閉視窗時詢問是否認可）。
+	TranCount int `json:"tranCount"`
 }
 
 // TextEvent：「結果到文字」目前可取得的行數。
@@ -418,6 +420,37 @@ func (s *QueryService) FetchText(windowID, runID string, offset, limit int) ([]T
 	return out, nil
 }
 
+// TranCount 回傳查詢視窗連線上未認可的交易數；未連線時為 0。
+func (s *QueryService) TranCount(ctx context.Context, windowID string) (int, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return 0, nil
+	}
+	n, err := w.sess.OpenTranCount(ctx)
+	if err != nil {
+		return 0, driver.AsUserError(err)
+	}
+	return n, nil
+}
+
+// EndTransactions 認可（commit = true）或回復查詢視窗連線上所有未認可的交易。
+func (s *QueryService) EndTransactions(ctx context.Context, windowID string, commit bool) error {
+	w, err := s.window(windowID)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	running := w.cancel != nil
+	w.mu.Unlock()
+	if running {
+		return driver.NewError(driver.CodeQuery, "查詢正在執行中。", "請先取消執行中的查詢。", nil)
+	}
+	if err := w.sess.EndTransactions(ctx, commit); err != nil {
+		return driver.AsUserError(err)
+	}
+	return nil
+}
+
 // WriteWarning 是執行前要確認的一個沒有 WHERE 的 UPDATE／DELETE。
 type WriteWarning struct {
 	Verb  string `json:"verb"`
@@ -650,6 +683,7 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 		w.info.Database = db
 		w.mu.Unlock()
 	}
+	tranCount, _ := w.sess.OpenTranCount(context.WithoutCancel(ctx))
 	finish()
 	if s.onRun != nil {
 		s.onRun(RunRecord{Info: startInfo, SQL: sqlText, Elapsed: elapsed, Rows: sink.rowCount, OK: sink.errors == 0 && !canceled, Canceled: canceled})
@@ -662,6 +696,7 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 		HasErrors: sink.errors > 0,
 		RowCount:  sink.rowCount,
 		Database:  dbName,
+		TranCount: tranCount,
 	})
 }
 

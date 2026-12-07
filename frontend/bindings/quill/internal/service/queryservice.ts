@@ -68,6 +68,13 @@ export function Duplicate(fromWindowID: string, toWindowID: string): $Cancellabl
 }
 
 /**
+ * EndTransactions 認可（commit = true）或回復查詢視窗連線上所有未認可的交易。
+ */
+export function EndTransactions(windowID: string, commit: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3612727197, windowID, commit);
+}
+
+/**
  * Execute 在背景執行 SQL，立即回傳執行編號；結果以事件推送。
  * baseLine 是 sqlText 在編輯器中的起始行（執行選取範圍時），用來把錯誤行號對回編輯器。
  */
@@ -138,6 +145,13 @@ export function SetMaxRows(n: number): $CancellablePromise<void> {
  */
 export function StatementAt(windowID: string, sqlText: string, offset: number): $CancellablePromise<[driver$0.Statement, boolean]> {
     return $Call.ByID(2078909577, windowID, sqlText, offset);
+}
+
+/**
+ * TranCount 回傳查詢視窗連線上未認可的交易數；未連線時為 0。
+ */
+export function TranCount(windowID: string): $CancellablePromise<number> {
+    return $Call.ByID(2647498913, windowID);
 }
 
 /**

@@ -9,7 +9,7 @@ import { EditWindow } from "../edit/EditWindow";
 import { PropertiesPanel } from "../properties/PropertiesPanel";
 import { setProperties } from "../properties/store";
 import { ObjectKind } from "../../bindings/quill/internal/driver/models";
-import { AppService, ConnectionService, ExplorerService, HistoryService } from "../../bindings/quill/internal/service";
+import { AppService, ConnectionService, ExplorerService, HistoryService, QueryService } from "../../bindings/quill/internal/service";
 import { ObjectExplorer, type ObjectExplorerHandle } from "../explorer/ObjectExplorer";
 import { I18nProvider, lookup, useI18n } from "../i18n";
 import { installKeymap, useCommands } from "../keymap/keymap";
@@ -35,6 +35,8 @@ interface Tab {
 function baseName(p: string): string {
   return p.split(/[\\/]/).pop() ?? p;
 }
+
+type Answer = "yes" | "no" | "cancel";
 
 function tabName(tab: Tab, untitled: string): string {
   if (tab.edit) return tab.edit.label;
@@ -90,16 +92,31 @@ function Shell() {
     setActiveId(tab.model.id);
   }, []);
 
-  /** 關閉分頁；未存檔時先問「要儲存對下列項目的變更嗎？」（是／否／取消，同 SSMS）。 */
-  const [askSave, setAskSave] = useState<Tab>();
-  const closeTab = useCallback((id: string, force = false) => {
-    const tab = tabsRef.current.find((x) => x.model.id === id);
-    if (!tab) return;
-    if (!force && !tab.edit && tab.model.getSnapshot().dirty) {
-      setActiveId(id);
-      setAskSave(tab);
-      return;
-    }
+  /** 是／否／取消 詢問（Promise 版，供關閉分頁與結束程式依序詢問）。 */
+  const [prompt, setPrompt] = useState<{ message: string; detail?: string; resolve: (r: Answer) => void }>();
+  const ask = useCallback((message: string, detail?: string) => new Promise<Answer>((resolve) => setPrompt({ message, detail, resolve })), []);
+
+  /** 有未認可的交易時詢問是否認可（是＝認可、否＝回復，同 SSMS）。回傳 false 表示使用者取消。 */
+  const settleTransactions = useCallback(
+    async (tab: Tab): Promise<boolean> => {
+      const snap = tab.model.getSnapshot();
+      if (tab.edit || !snap.conn || !snap.tranCount) return true;
+      setActiveId(tab.model.id);
+      const r = await ask(t("tran.confirmClose", { n: snap.tranCount }), tabName(tab, t("tab.untitled", { n: tab.model.number })));
+      if (r === "cancel") return false;
+      try {
+        await QueryService.EndTransactions(tab.model.id, r === "yes");
+        return true;
+      } catch (e) {
+        setError(toUserError(e));
+        return false;
+      }
+    },
+    [ask, t],
+  );
+
+  const closeNow = useCallback((tab: Tab) => {
+    const id = tab.model.id;
     tab.model.cancel();
     tab.model.discardDraft();
     tab.model.dispose();
@@ -110,6 +127,51 @@ function Shell() {
       return next;
     });
   }, []);
+
+  /**
+   * 關閉分頁：先處理未認可的交易，再問「要儲存對下列項目的變更嗎？」（是／否／取消，同 SSMS）。
+   * 回傳是否已關閉。
+   */
+  const closeTab = useCallback(
+    async (id: string, force = false): Promise<boolean> => {
+      const tab = tabsRef.current.find((x) => x.model.id === id);
+      if (!tab) return true;
+      if (!force) {
+        if (!(await settleTransactions(tab))) return false;
+        if (!tab.edit && tab.model.getSnapshot().dirty) {
+          setActiveId(id);
+          const r = await ask(t("file.saveChanges"), tabName(tab, t("tab.untitled", { n: tab.model.number })));
+          if (r === "cancel") return false;
+          if (r === "yes") {
+            try {
+              if (!(await tab.model.save(t("file.saveTitle"), t("tab.untitled", { n: tab.model.number }), t("file.filterSQL")))) return false;
+            } catch (e) {
+              setError(toUserError(e));
+              return false;
+            }
+          }
+        }
+      }
+      closeNow(tab);
+      return true;
+    },
+    [ask, closeNow, settleTransactions, t],
+  );
+
+
+  // 關閉主視窗：逐一處理有未認可交易的查詢視窗，全部確認後才結束（內容已自動保存，下次開啟還原）
+  useEffect(
+    () =>
+      Events.On("app:close-requested", () => {
+        void (async () => {
+          for (const tab of [...tabsRef.current]) {
+            if (!(await settleTransactions(tab))) return;
+          }
+          void AppService.ConfirmQuit();
+        })();
+      }),
+    [settleTransactions],
+  );
 
   /** 從查詢歷史開啟：新查詢視窗、連到當時的伺服器與資料庫；run 時連上後直接執行。 */
   const openHistory = useCallback(
@@ -284,7 +346,7 @@ function Shell() {
     "view.history": () => setShowHistory(true),
     "tab.close": () => {
       const id = activeRef.current?.model.id;
-      if (id) closeTab(id);
+      if (id) void closeTab(id);
     }, "file.open": () => void openDialog(), "server.connect": connectDialog,
     "view.properties": () => {
       const sel = document.activeElement?.closest('[data-keymap-context="explorer"]') ? explorer.current?.selection() : undefined;
@@ -374,12 +436,12 @@ function Shell() {
               key={tab.model.id}
               className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${tab.model.id === activeId ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
               onMouseDown={(e) => {
-                if (e.button === 1) closeTab(tab.model.id);
+                if (e.button === 1) void closeTab(tab.model.id);
                 else setActiveId(tab.model.id);
               }}
             >
               <TabTitle tab={tab} />
-              <button className="opacity-50 hover:opacity-100" title={t("tab.close")} onClick={(e) => (e.stopPropagation(), closeTab(tab.model.id))}>
+              <button className="opacity-50 hover:opacity-100" title={t("tab.close")} onClick={(e) => (e.stopPropagation(), void closeTab(tab.model.id))}>
                 ×
               </button>
             </div>
@@ -437,24 +499,13 @@ function Shell() {
       ) : null}
       {showPalette ? <CommandPalette onClose={() => setShowPalette(false)} /> : null}
       {showHistory ? <HistoryDialog onClose={() => setShowHistory(false)} onOpen={openHistory} onError={setError} /> : null}
-      {askSave ? (
+      {prompt ? (
         <ConfirmDialog
-          message={t("file.saveChanges")}
-          detail={tabName(askSave, t("tab.untitled", { n: askSave.model.number }))}
-          onYes={() => {
-            const tab = askSave;
-            setAskSave(undefined);
-            tab.model
-              .save(t("file.saveTitle"), t("tab.untitled", { n: tab.model.number }), t("file.filterSQL"))
-              .then((saved) => saved && closeTab(tab.model.id, true))
-              .catch((e: unknown) => setError(toUserError(e)));
-          }}
-          onNo={() => {
-            const tab = askSave;
-            setAskSave(undefined);
-            closeTab(tab.model.id, true);
-          }}
-          onCancel={() => setAskSave(undefined)}
+          message={prompt.message}
+          detail={prompt.detail}
+          onYes={() => (setPrompt(undefined), prompt.resolve("yes"))}
+          onNo={() => (setPrompt(undefined), prompt.resolve("no"))}
+          onCancel={() => (setPrompt(undefined), prompt.resolve("cancel"))}
         />
       ) : null}
       {shownError ? <ErrorDialog error={shownError} onClose={closeError} /> : null}

@@ -42,6 +42,8 @@ export interface QuerySnapshot {
   filePath?: string;
   /** 內容與上次存檔（或開啟）時不同：分頁標題加 `*`。 */
   dirty: boolean;
+  /** 連線上未認可的交易數（上次執行後）。 */
+  tranCount: number;
 }
 
 /** 訊息分頁最多保留的訊息數（避免大量 PRINT 撐爆記憶體）。 */
@@ -65,6 +67,7 @@ export class QueryModel {
     runOutput: "grid",
     textLines: 0,
     dirty: false,
+    tranCount: 0,
   };
   private savedText = "";
   private baselineSet = false;
@@ -365,7 +368,7 @@ export class QueryModel {
     const tab: ResultsTab = hasResults ? "results" : "messages";
     // 指令碼中的 USE 會切換目前資料庫（同 SSMS：可用的資料庫下拉跟著變）
     const conn = ev.database && this.snap.conn && ev.database !== this.snap.conn.database ? { ...this.snap.conn, database: ev.database } : this.snap.conn;
-    this.set({ status, elapsedNs: ev.elapsed, rowCount: ev.rowCount, tab, conn });
+    this.set({ status, elapsedNs: ev.elapsed, rowCount: ev.rowCount, tab, conn, tranCount: ev.tranCount });
     if (conn !== this.snap.conn) this.scheduleDraft();
   }
 }

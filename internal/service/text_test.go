@@ -166,3 +166,33 @@ func TestCheckWrites(t *testing.T) {
 		t.Fatalf("missing table = %+v", ws)
 	}
 }
+
+func TestTransactions(t *testing.T) {
+	s, rec := setup(t)
+	ctx := context.Background()
+	runSQL(t, s, rec, "CREATE TABLE t(a INTEGER);", 1)
+	_, done := runSQL(t, s, rec, "BEGIN; INSERT INTO t VALUES (1);", 1)
+	if done.TranCount != 1 {
+		t.Fatalf("tranCount = %d", done.TranCount)
+	}
+	if n, _ := s.TranCount(ctx, "w1"); n != 1 {
+		t.Fatalf("TranCount = %d", n)
+	}
+	if err := s.EndTransactions(ctx, "w1", false); err != nil {
+		t.Fatal(err)
+	}
+	_, done = runSQL(t, s, rec, "SELECT count(*) FROM t;", 1)
+	if done.TranCount != 0 || done.RowCount != 1 {
+		t.Fatalf("after rollback = %+v", done)
+	}
+	runSQL(t, s, rec, "BEGIN; INSERT INTO t VALUES (2);", 1)
+	if err := s.EndTransactions(ctx, "w1", true); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.TranCount(ctx, "w1"); n != 0 {
+		t.Fatalf("after commit = %d", n)
+	}
+	if n, err := s.TranCount(ctx, "nope"); n != 0 || err != nil {
+		t.Fatal("unknown window should be 0")
+	}
+}

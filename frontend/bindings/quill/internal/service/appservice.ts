@@ -11,6 +11,13 @@
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 /**
+ * ConfirmQuit 前端確認完畢後結束程式。
+ */
+export function ConfirmQuit(): $CancellablePromise<void> {
+    return $Call.ByID(3017043651);
+}
+
+/**
  * FileKind 回傳 "sqlite"、"sql" 或 ""，前端據此決定開啟方式。
  */
 export function FileKind(path: string): $CancellablePromise<string> {
