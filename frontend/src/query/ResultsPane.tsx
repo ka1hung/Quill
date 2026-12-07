@@ -117,6 +117,7 @@ export function ResultsPane({
                     meta={rs}
                     windowId={windowId}
                     runId={snap.runId}
+                    labels={snap.columnLabels}
                     onError={onError}
                     sort={
                       showFilter && rs.index === 0

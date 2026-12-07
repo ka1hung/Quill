@@ -37,6 +37,8 @@ interface Props {
   onSort?: (column: string) => void;
   /** 儲存格右鍵「只看這個值／排除這個值」（篩選列可用時）。 */
   onFilterValue?: (column: string, value: CellValue, exclude: boolean) => void;
+  /** 欄位顯示名稱（查詢包的 columns：欄名 → 中文名稱）。 */
+  labels?: Record<string, string>;
 }
 
 const EMPTY_SELECTION: GridSelection = {
@@ -107,6 +109,7 @@ export function ResultGrid({
   sort,
   onSort,
   onFilterValue,
+  labels,
 }: Props) {
   const { t } = useI18n();
   const scheme = useColorScheme();
@@ -124,13 +127,17 @@ export function ResultGrid({
 
   const columns: GridColumn[] = useMemo(
     () =>
-      meta.columns.map((c, i) => ({
-        title:
-          (c.name || `(${t("results.noColumnName")})`) + sortMark(sort, c.name),
-        id: String(i),
-        width: widths[i] ?? autoWidths?.[i] ?? fit(textWidth(c.name, true)),
-      })),
-    [meta.columns, widths, autoWidths, t, sort],
+      meta.columns.map((c, i) => {
+        const shown = labels?.[c.name] ?? c.name;
+        return {
+          title:
+            (shown || `(${t("results.noColumnName")})`) +
+            sortMark(sort, c.name),
+          id: String(i),
+          width: widths[i] ?? autoWidths?.[i] ?? fit(textWidth(shown, true)),
+        };
+      }),
+    [meta.columns, widths, autoWidths, t, sort, labels],
   );
   const numeric = useMemo(
     () => meta.columns.map((c) => isNumericType(c.dbType)),
@@ -146,7 +153,7 @@ export function ResultGrid({
           setAutoWidths((prev) => {
             if (prev) return prev;
             return meta.columns.map((c, col) => {
-              let w = textWidth(c.name, true);
+              let w = textWidth(labels?.[c.name] ?? c.name, true);
               for (let r = 0; r < Math.min(SAMPLE_ROWS, to); r++) {
                 const row = meta.cache.get(r);
                 if (row)
@@ -173,7 +180,7 @@ export function ResultGrid({
         }
         if (cells.length) ref.current?.updateCells(cells);
       }),
-    [meta.cache, meta.columns, bytesLabel],
+    [meta.cache, meta.columns, bytesLabel, labels],
   );
 
   // 可用列數增加時（查詢仍在讀取）補取可見範圍

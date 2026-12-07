@@ -65,6 +65,7 @@ export function Toolbar({ model, snap, onError }: Props) {
       <Btn cmd="server.connect" label={t("toolbar.connect")} icon="🔌" />
       <Btn cmd="query.new" label={t("term.newQuery")} icon="📄" />
       <Btn cmd="file.open" label={t("toolbar.openFile")} icon="📂" />
+      <Btn cmd="view.queryButtons" label={t("term.queryButtons")} icon="🔘" />
       <div className="mx-1 h-5 w-px bg-border" />
       <select
         ref={select}

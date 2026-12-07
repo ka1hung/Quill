@@ -47,6 +47,12 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { UndoToast } from "./UndoToast";
 import { TemplateBrowser } from "../templates/TemplateBrowser";
 import { DetailsView } from "../explorer/DetailsView";
+import { PackPanel } from "../packs/PackPanel";
+import { PackRunDialog } from "../packs/PackRunDialog";
+import type {
+  Pack,
+  PackQuery,
+} from "../../bindings/quill/internal/service/models";
 import { RegisteredServers } from "../registered/RegisteredServers";
 import { RegisterDialog } from "../registered/RegisterDialog";
 import type { RegisteredServer } from "../../bindings/quill/internal/service/models";
@@ -121,6 +127,9 @@ function Shell() {
   const [registeredRev, setRegisteredRev] = useState(0);
   // 範本總管（Ctrl+Alt+T）：停靠在右側
   const [showTemplates, setShowTemplates] = useState(false);
+  // 查詢按鈕（查詢包）：停靠在右側；按下查詢先填表
+  const [showPacks, setShowPacks] = useState(false);
+  const [packRun, setPackRun] = useState<{ pack: Pack; query: PackQuery }>();
   // 物件總管詳細資料（F7）：文件區的一個分頁，內容跟著物件總管的選取
   const [showDetails, setShowDetails] = useState(false);
   const [detailsSel, setDetailsSel] = useState<{
@@ -461,6 +470,40 @@ function Shell() {
     }
   };
 
+  /**
+   * 查詢按鈕：開新查詢視窗（連到目前視窗的伺服器與資料庫），帶入查詢包的 SQL，以參數執行。
+   * 目前沒有連線時先開「連接到伺服器」；連線種類與查詢包不同時不執行。
+   */
+  const runPack = (
+    pack: Pack,
+    q: PackQuery,
+    args: Record<string, string | null>,
+  ) => {
+    const src = activeRef.current?.model;
+    const model = new QueryModel();
+    addTab({ model, initialText: q.sql });
+    const go = () => {
+      const conn = model.getSnapshot().conn;
+      if (!conn) return;
+      if (conn.driver !== pack.driver) {
+        setError({
+          code: "packDriver",
+          message: t("packs.wrongDriver", {
+            pack: pack.name,
+            driver: pack.driver === "mssql" ? "SQL Server" : "SQLite",
+          }),
+        });
+        return;
+      }
+      model.withColumnLabels(
+        q.columns ? (q.columns as Record<string, string>) : undefined,
+      );
+      void model.execute(q.sql, 1, args);
+    };
+    if (src?.getSnapshot().conn) void model.duplicateFrom(src).then(go);
+    else setConnectFor({ model, then: go });
+  };
+
   const closeDetails = () => {
     setShowDetails(false);
     setActiveId((cur) =>
@@ -559,6 +602,7 @@ function Shell() {
     "view.history": () => setShowHistory(true),
     "view.registeredServers": () => setShowRegistered((v) => !v),
     "view.templateExplorer": () => setShowTemplates((v) => !v),
+    "view.queryButtons": () => setShowPacks((v) => !v),
     "view.details": () => {
       setShowDetails(true);
       setActiveId(DETAILS_ID);
@@ -820,6 +864,19 @@ function Shell() {
             ) : null}
           </div>
         </div>
+        {showPacks ? (
+          <div className="w-64 shrink-0 border-l border-border">
+            <PackPanel
+              onRun={(pack, query) =>
+                query.params?.length
+                  ? setPackRun({ pack, query })
+                  : runPack(pack, query, {})
+              }
+              onClose={() => setShowPacks(false)}
+              onError={setError}
+            />
+          </div>
+        ) : null}
         {showTemplates ? (
           <div className="w-64 shrink-0 border-l border-border">
             <TemplateBrowser
@@ -837,6 +894,17 @@ function Shell() {
           </div>
         ) : null}
       </div>
+      {packRun ? (
+        <PackRunDialog
+          query={packRun.query}
+          onCancel={() => setPackRun(undefined)}
+          onRun={(args) => {
+            const { pack, query } = packRun;
+            setPackRun(undefined);
+            runPack(pack, query, args);
+          }}
+        />
+      ) : null}
       <UndoToast />
       <StatusBar snap={activeSnap} />
       {execProc ? (

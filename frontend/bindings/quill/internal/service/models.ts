@@ -168,6 +168,60 @@ export interface OpenFilesEvent {
 }
 
 /**
+ * Pack 是一個查詢包（通常一個系統一包，例如「VAM 常用查詢」）。
+ */
+export interface Pack {
+    "name": string;
+
+    /**
+     * mssql 或 sqlite
+     */
+    "driver": string;
+    "queries": PackQuery[] | null;
+}
+
+/**
+ * PackParam 是查詢包查詢的一個參數（使用者填的欄位）。
+ */
+export interface PackParam {
+    /**
+     * SQL 中的 @名稱（不含 @）
+     */
+    "name": string;
+
+    /**
+     * 表單上顯示的文字
+     */
+    "label": string;
+
+    /**
+     * string、number、date、datetime、bool
+     */
+    "type": string;
+    "required"?: boolean;
+
+    /**
+     * Default 是預設值；date 可用 today、datetime 可用 now。
+     */
+    "default"?: string;
+}
+
+/**
+ * PackQuery 是查詢包中的一個查詢按鈕。
+ */
+export interface PackQuery {
+    "id": string;
+    "title": string;
+    "params"?: PackParam[] | null;
+    "sql": string;
+
+    /**
+     * Columns 是結果欄位的中文名稱（欄名 → 顯示名稱）。
+     */
+    "columns"?: { [_ in string]?: string } | null;
+}
+
+/**
  * RegisteredServer 是畫面顯示用的一筆註冊（含連線的伺服器、登入與色彩；不含密碼）。
  */
 export interface RegisteredServer {

@@ -90,6 +90,12 @@ var migrations = []string{
 	)`,
 	// 查詢選項存為連線預設（JSON；空字串＝使用 SSMS 預設）
 	`ALTER TABLE connections ADD COLUMN query_options TEXT NOT NULL DEFAULT ''`,
+	// 查詢包（附錄 B）：以名稱為鍵保存原始 JSON
+	`CREATE TABLE query_packs (
+		name TEXT PRIMARY KEY,
+		body TEXT NOT NULL,
+		imported INTEGER NOT NULL DEFAULT 0
+	)`,
 }
 
 // Open 開啟（必要時建立）本機設定資料庫。
