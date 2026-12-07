@@ -6,7 +6,8 @@ import { FolderKind, ObjectKind, type $Object as DbObject, type ObjectRef } from
 import { useI18n } from "../i18n";
 import { useCommands } from "../keymap/keymap";
 import { toUserError, type UserError } from "../app/errors";
-import { dragText, nodeLabel, nodeIcon, type TreeNode } from "./tree";
+import { dragText, nodeLabel, type TreeNode } from "./tree";
+import { NodeIcon } from "./NodeIcon";
 import { ContextMenu } from "../app/ContextMenu";
 import { buildMenu, type ExplorerActions } from "./menu";
 import { describeColumn, usePackLabels } from "../packs/labels";
@@ -320,8 +321,8 @@ export const ObjectExplorer = forwardRef<
                 >
                   {n.hasChildren ? (state?.loading ? "…" : open ? "▾" : "▸") : ""}
                 </span>
-                <span className="mr-1 inline-block w-4 shrink-0 text-center" aria-hidden>
-                  {nodeIcon(n)}
+                <span className="mr-1 inline-flex w-4 shrink-0 justify-center" aria-hidden>
+                  <NodeIcon node={n} />
                 </span>
                 <span className="truncate" style={n.server?.color ? { borderBottom: `2px solid ${n.server.color}` } : undefined}>
                   {nodeLabel(n, t)}

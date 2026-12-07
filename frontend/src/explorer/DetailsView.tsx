@@ -8,7 +8,8 @@ import { useI18n } from "../i18n";
 import { toUserError, type UserError } from "../app/errors";
 import { ContextMenu } from "../app/ContextMenu";
 import { buildMenu, type ExplorerActions } from "./menu";
-import { nodeIcon, nodeLabel, type TreeNode } from "./tree";
+import { nodeLabel, type TreeNode } from "./tree";
+import { NodeIcon } from "./NodeIcon";
 
 type SortKey = "name" | "schema" | "rows" | "created";
 
@@ -209,10 +210,10 @@ export function DetailsView({
                 >
                   <td className="whitespace-nowrap px-2 py-0.5">
                     <span
-                      className="mr-1 inline-block w-4 text-center"
+                      className="mr-1 inline-flex w-4 justify-center"
                       aria-hidden
                     >
-                      {nodeIcon(n)}
+                      <NodeIcon node={n} />
                     </span>
                     {name(n)}
                   </td>

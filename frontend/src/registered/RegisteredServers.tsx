@@ -1,3 +1,4 @@
+import { Icon } from "../explorer/NodeIcon";
 import { useCallback, useEffect, useState } from "react";
 import { RegisteredService } from "../../bindings/quill/internal/service";
 import type { RegisteredServer } from "../../bindings/quill/internal/service/models";
@@ -191,10 +192,10 @@ export function RegisteredServers({ onConnect, onClose, onError }: Props) {
         }}
       >
         <span
-          className="mr-1 inline-block w-4 shrink-0 text-center"
+          className="mr-1 inline-flex w-4 shrink-0 justify-center"
           aria-hidden
         >
-          🖥
+          <Icon name="server" />
         </span>
         <span
           className="truncate"
@@ -272,10 +273,10 @@ export function RegisteredServers({ onConnect, onClose, onError }: Props) {
                   {open ? "▾" : "▸"}
                 </span>
                 <span
-                  className="mr-1 inline-block w-4 shrink-0 text-center"
+                  className="mr-1 inline-flex w-4 shrink-0 justify-center"
                   aria-hidden
                 >
-                  📁
+                  <Icon name="folder" />
                 </span>
                 <span className="truncate">{g}</span>
               </div>

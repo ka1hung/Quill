@@ -35,26 +35,6 @@ export function nodeLabel(n: TreeNode, t: T): string {
   return n.label;
 }
 
-const ICONS: Record<string, string> = {
-  [ObjectKind.KindServer]: "🖥",
-  [ObjectKind.KindDatabase]: "🛢",
-  [ObjectKind.KindFolder]: "📁",
-  [ObjectKind.KindTable]: "▦",
-  [ObjectKind.KindView]: "◫",
-  [ObjectKind.KindColumn]: "▫",
-  [ObjectKind.KindKey]: "🔑",
-  [ObjectKind.KindConstraint]: "✓",
-  [ObjectKind.KindTrigger]: "⚡",
-  [ObjectKind.KindIndex]: "≣",
-  [ObjectKind.KindProcedure]: "⚙",
-  [ObjectKind.KindFunction]: "ƒ",
-};
-
-export function nodeIcon(n: TreeNode): string {
-  if (n.ref.kind === ObjectKind.KindColumn && n.obj?.column?.pk) return "🔑";
-  return ICONS[n.ref.kind ?? ""] ?? "";
-}
-
 /** 以方括號引用識別項（SSMS 寫法；SQLite 也接受）。 */
 export function bracket(name: string): string {
   return `[${name.replace(/]/g, "]]")}]`;

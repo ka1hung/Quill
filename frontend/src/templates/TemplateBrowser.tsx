@@ -1,3 +1,4 @@
+import { Icon } from "../explorer/NodeIcon";
 import { useState } from "react";
 import { useI18n } from "../i18n";
 import { TEMPLATES, type Template, type TemplateDialect } from "./templates";
@@ -88,10 +89,10 @@ export function TemplateBrowser({
                   {open ? "▾" : "▸"}
                 </span>
                 <span
-                  className="mr-1 inline-block w-4 shrink-0 text-center"
+                  className="mr-1 inline-flex w-4 shrink-0 justify-center"
                   aria-hidden
                 >
-                  📁
+                  <Icon name="folder" />
                 </span>
                 <span className="truncate">{label(f.name)}</span>
               </div>
