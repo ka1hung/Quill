@@ -24,6 +24,8 @@ export interface ExplorerActions {
   findValue(n: TreeNode): void;
   /** 資料庫節點「工作」子選單：備份、還原、匯入資料、匯出資料、產生指令碼。 */
   task(n: TreeNode, kind: TaskKind): void;
+  /** 資料表「設計」：表結構檢視（唯讀）。 */
+  design(n: TreeNode): void;
 }
 
 /**
@@ -101,6 +103,7 @@ export function buildMenu(
       ];
     case ObjectKind.KindTable:
       return [
+        { label: t("structure.menu"), onClick: () => a.design(n) },
         { label: t("term.selectTop1000Rows"), onClick: () => a.selectTop(n) },
         { label: t("term.editTop200Rows"), onClick: () => a.editTop(n) },
         {

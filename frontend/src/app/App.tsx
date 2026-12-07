@@ -18,6 +18,7 @@ import type { TreeNode } from "../explorer/tree";
 import { ExecProcDialog, type ExecArgs } from "../explorer/ExecProcDialog";
 import { FindValueDialog } from "../explorer/FindValueDialog";
 import { TaskDialog, type TaskKind } from "../explorer/TaskDialogs";
+import { StructureView } from "../explorer/StructureView";
 import { EditWindow } from "../edit/EditWindow";
 import { PropertiesPanel } from "../properties/PropertiesPanel";
 import { setProperties } from "../properties/store";
@@ -71,6 +72,8 @@ interface Tab {
   model: QueryModel;
   /** 編輯前 200 個資料列的分頁 */
   edit?: TreeNode;
+  /** 表結構檢視（資料表右鍵 › 設計）的分頁 */
+  structure?: TreeNode;
   initialText?: string;
 }
 
@@ -82,6 +85,7 @@ type Answer = "yes" | "no" | "cancel";
 
 function tabName(tab: Tab, untitled: string): string {
   if (tab.edit) return tab.edit.label;
+  if (tab.structure) return tab.structure.label;
   const path = tab.model.getSnapshot().filePath;
   return path ? baseName(path) : untitled;
 }
@@ -90,6 +94,12 @@ function TabTitle({ tab }: { tab: Tab }) {
   const { t } = useI18n();
   const snap = useSyncExternalStore(tab.model.subscribe, tab.model.getSnapshot);
   const name = tabName(tab, t("tab.untitled", { n: tab.model.number }));
+  if (tab.structure)
+    return (
+      <span className="truncate">
+        {name} - {t("structure.menu")}
+      </span>
+    );
   const conn = snap.conn;
   const where = conn
     ? `${conn.driver === "sqlite" ? baseName(conn.server) : conn.server}.${conn.database}`
@@ -191,7 +201,8 @@ function Shell() {
   const settleTransactions = useCallback(
     async (tab: Tab): Promise<boolean> => {
       const snap = tab.model.getSnapshot();
-      if (tab.edit || !snap.conn || !snap.tranCount) return true;
+      if (tab.edit || tab.structure || !snap.conn || !snap.tranCount)
+        return true;
       setActiveId(tab.model.id);
       const r = await ask(
         t("tran.confirmClose", { n: snap.tranCount }),
@@ -593,6 +604,14 @@ function Shell() {
     },
     properties: (n) => showProperties(n),
     findValue: (n) => setFindValue(n),
+    design: (n) => {
+      // 同 SSMS 設計工具：分頁有自己的連線，工具列與狀態列顯示所在的伺服器與資料庫
+      const model = new QueryModel();
+      addTab({ model, structure: n });
+      void ExplorerService.OpenQuery(n.serverId, model.id, n.ref.database ?? "")
+        .then((conn) => model.setConn(conn))
+        .catch((e) => setError(toUserError(e)));
+    },
     task: (n, kind) => {
       void ExplorerService.Servers()
         .then((list) =>
@@ -908,7 +927,15 @@ function Shell() {
               </div>
             ) : null}
             {tabs.map((tab) =>
-              tab.edit ? (
+              tab.structure ? (
+                <StructureView
+                  key={tab.model.id}
+                  node={tab.structure}
+                  active={tab.model.id === activeId}
+                  onScript={(text) => void openFromExplorer(tab.structure!, text)}
+                  onError={setError}
+                />
+              ) : tab.edit ? (
                 <EditWindow
                   key={tab.model.id}
                   model={tab.model}
