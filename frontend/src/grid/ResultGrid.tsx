@@ -323,6 +323,8 @@ export function ResultGrid({
         Filters: [
           { DisplayName: t("grid.csvFilter"), Pattern: "*.csv" },
           { DisplayName: t("grid.txtFilter"), Pattern: "*.txt" },
+          { DisplayName: t("grid.xlsxFilter"), Pattern: "*.xlsx" },
+          { DisplayName: t("grid.jsonFilter"), Pattern: "*.json" },
           { DisplayName: "*.*", Pattern: "*.*" },
         ],
       });
@@ -343,6 +345,8 @@ export function ResultGrid({
         Filters: [
           { DisplayName: t("grid.csvFilter"), Pattern: "*.csv" },
           { DisplayName: t("grid.txtFilter"), Pattern: "*.txt" },
+          { DisplayName: t("grid.xlsxFilter"), Pattern: "*.xlsx" },
+          { DisplayName: t("grid.jsonFilter"), Pattern: "*.json" },
         ],
       });
       if (!path) return;

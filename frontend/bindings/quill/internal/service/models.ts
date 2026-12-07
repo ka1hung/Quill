@@ -168,7 +168,7 @@ export interface ExportRequest {
     "tables": driver$0.ObjectRef[] | null;
 
     /**
-     * csv 或 xlsx
+     * csv、json（每個資料表一個檔案）或 xlsx
      */
     "format": string;
 

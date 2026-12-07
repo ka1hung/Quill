@@ -1107,7 +1107,7 @@ export function ExportDialog(p: TaskProps) {
   const job = useJob();
   const objects = useObjects(p, [ObjectKind.KindTable, ObjectKind.KindView]);
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [format, setFormat] = useState<"csv" | "xlsx">("xlsx");
+  const [format, setFormat] = useState<"csv" | "xlsx" | "json">("xlsx");
   const [dest, setDest] = useState("");
   const [done, setDone] = useState("");
 
@@ -1117,7 +1117,7 @@ export function ExportDialog(p: TaskProps) {
   const req = () => ({
     tables: picked,
     format,
-    folder: format === "csv" ? dest : "",
+    folder: format !== "xlsx" ? dest : "",
     path: format === "xlsx" ? dest : "",
   });
 
@@ -1181,9 +1181,20 @@ export function ExportDialog(p: TaskProps) {
           />
           {t("task.formatCsv")}
         </label>
+        <label className="flex items-center gap-1">
+          <input
+            type="radio"
+            checked={format === "json"}
+            onChange={() => {
+              setFormat("json");
+              setDest("");
+            }}
+          />
+          {t("task.formatJson")}
+        </label>
       </div>
       <PathField
-        label={t(format === "csv" ? "task.folder" : "task.file")}
+        label={t(format !== "xlsx" ? "task.folder" : "task.file")}
         value={dest}
         onChange={setDest}
         serverSide={false}
@@ -1200,7 +1211,13 @@ export function ExportDialog(p: TaskProps) {
         }}
       />
       <div className="pl-[120px] text-fg-muted">
-        {t(format === "csv" ? "task.csvHint" : "task.xlsxHint")}
+        {t(
+          format === "csv"
+            ? "task.csvHint"
+            : format === "json"
+              ? "task.jsonHint"
+              : "task.xlsxHint",
+        )}
       </div>
     </TaskShell>
   );

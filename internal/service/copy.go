@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"quill/internal/driver"
+	"quill/internal/sheetio"
 )
 
 // 方格複製格式。
@@ -204,38 +205,53 @@ func jsonText(cols []driver.Column, rows [][]any) (string, error) {
 		if i > 0 {
 			sb.WriteString(",")
 		}
-		sb.WriteString("\n  {")
-		for j, v := range row {
-			if j > 0 {
-				sb.WriteString(", ")
-			}
-			k, _ := json.Marshal(cols[j].Name)
-			sb.Write(k)
-			sb.WriteString(": ")
-			var val any = v
-			switch x := v.(type) {
-			case driver.Blob:
-				val = cellText(x)
-			case string:
-				// 精確小數以字串傳回 Go 端；數值欄位輸出成 JSON 數字
-				if isNumericColumn(cols[j]) && numericText.MatchString(x) {
-					sb.WriteString(x)
-					continue
-				}
-			}
-			b, err := json.Marshal(val)
-			if err != nil {
-				return "", err
-			}
-			sb.Write(b)
+		sb.WriteString("\n  ")
+		if err := writeJSONRow(&sb, cols, row); err != nil {
+			return "", err
 		}
-		sb.WriteString("}")
 	}
 	if len(rows) > 0 {
 		sb.WriteString("\n")
 	}
 	sb.WriteString("]")
 	return sb.String(), nil
+}
+
+// writeJSONRow 把一列寫成 JSON 物件：數值欄位的精確小數（Go 端以字串保存）輸出成 JSON 數字，二進位為 "0x…"。
+func writeJSONRow(w interface {
+	WriteString(string) (int, error)
+	Write([]byte) (int, error)
+}, cols []driver.Column, row []any) error {
+	w.WriteString("{")
+	for j, v := range row {
+		if j > 0 {
+			w.WriteString(", ")
+		}
+		name := ""
+		if j < len(cols) {
+			name = cols[j].Name
+		}
+		k, _ := json.Marshal(name)
+		w.Write(k)
+		w.WriteString(": ")
+		var val any = v
+		switch x := v.(type) {
+		case driver.Blob:
+			val = cellText(x)
+		case string:
+			if j < len(cols) && isNumericColumn(cols[j]) && numericText.MatchString(x) {
+				w.WriteString(x)
+				continue
+			}
+		}
+		b, err := json.Marshal(val)
+		if err != nil {
+			return err
+		}
+		w.Write(b)
+	}
+	w.WriteString("}")
+	return nil
 }
 
 func markdownText(cols []driver.Column, rows [][]any) string {
@@ -294,14 +310,22 @@ func (s *QueryService) SaveResults(windowID, runID string, index int, path strin
 	return tw.close()
 }
 
-// tableFile 把結果集寫成檔案：.csv 以逗號分隔（必要時加引號），其他副檔名以 Tab 分隔；
-// UTF-8 含 BOM（Excel 才能正確顯示中文）、CRLF 換行、第一列為標頭。
+// tableFile 把結果集寫成檔案，格式依副檔名：
+//   - .xlsx：Excel 活頁簿，第一列為粗體欄名，數值欄寫成數字（單一工作表上限 1,048,576 列）
+//   - .json：物件陣列（UTF-8，無 BOM）
+//   - .csv：逗號分隔（必要時加引號）；其他副檔名以 Tab 分隔
+//
+// 文字格式為 UTF-8 含 BOM（Excel 才能正確顯示中文）、CRLF 換行、第一列為標頭。
 type tableFile struct {
-	path string
-	f    *os.File
-	bw   *bufio.Writer
-	csv  bool
-	rows int64
+	path    string
+	f       *os.File
+	bw      *bufio.Writer
+	kind    string // csv、tsv、xlsx、json
+	cols    []driver.Column
+	xw      *sheetio.Writer
+	numeric []bool
+	err     error // 寫入失敗（例如超過工作表列數上限）；close 時回報
+	rows    int64
 }
 
 func createTableFile(path string, cols []driver.Column) (*tableFile, error) {
@@ -309,18 +333,43 @@ func createTableFile(path string, cols []driver.Column) (*tableFile, error) {
 	if err != nil {
 		return nil, driver.NewError(driver.CodeFileNotFound, "無法建立檔案："+path, "請確認資料夾存在且有寫入權限。", err)
 	}
-	tw := &tableFile{path: path, f: f, bw: bufio.NewWriter(f), csv: strings.EqualFold(fileExt(path), ".csv")}
-	tw.bw.WriteString("\xef\xbb\xbf")
+	tw := &tableFile{path: path, f: f, bw: bufio.NewWriter(f), cols: cols, kind: "tsv"}
+	switch strings.ToLower(fileExt(path)) {
+	case ".csv":
+		tw.kind = "csv"
+	case ".xlsx":
+		tw.kind = "xlsx"
+	case ".json":
+		tw.kind = "json"
+	}
 	names := make([]any, len(cols))
 	for i, c := range cols {
 		names[i] = c.Name
 	}
-	tw.write(names)
+	switch tw.kind {
+	case "xlsx":
+		tw.xw = sheetio.NewWriter(tw.bw)
+		tw.numeric = make([]bool, len(cols))
+		head := make([]any, len(cols))
+		for i, c := range cols {
+			head[i] = sheetio.Bold(c.Name)
+			tw.numeric[i] = isNumericColumn(c)
+		}
+		tw.err = tw.xw.NewSheet("Results")
+		if tw.err == nil {
+			tw.err = tw.xw.WriteRow(head)
+		}
+	case "json":
+		tw.bw.WriteString("[")
+	default:
+		tw.bw.WriteString("\xef\xbb\xbf")
+		tw.write(names)
+	}
 	return tw, nil
 }
 
 func (tw *tableFile) field(s string) string {
-	if tw.csv && strings.ContainsAny(s, ",\"\r\n") {
+	if tw.kind == "csv" && strings.ContainsAny(s, ",\"\r\n") {
 		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 	}
 	return s
@@ -329,7 +378,7 @@ func (tw *tableFile) field(s string) string {
 func (tw *tableFile) write(row []any) {
 	for j, v := range row {
 		if j > 0 {
-			if tw.csv {
+			if tw.kind == "csv" {
 				tw.bw.WriteByte(',')
 			} else {
 				tw.bw.WriteByte('\t')
@@ -341,7 +390,21 @@ func (tw *tableFile) write(row []any) {
 }
 
 func (tw *tableFile) row(row []any) {
-	tw.write(row)
+	if tw.err != nil {
+		return
+	}
+	switch tw.kind {
+	case "xlsx":
+		tw.err = tw.xw.WriteRow(xlsxValues(row, tw.numeric))
+	case "json":
+		if tw.rows > 0 {
+			tw.bw.WriteString(",")
+		}
+		tw.bw.WriteString("\n  ")
+		tw.err = writeJSONRow(tw.bw, tw.cols, row)
+	default:
+		tw.write(row)
+	}
 	tw.rows++
 }
 
@@ -352,8 +415,25 @@ func (tw *tableFile) abort() {
 }
 
 func (tw *tableFile) close() error {
-	if err := tw.bw.Flush(); err != nil {
-		tw.f.Close()
+	if tw.err != nil {
+		tw.abort()
+		return sinkErr(tw.err)
+	}
+	var err error
+	switch tw.kind {
+	case "xlsx":
+		err = tw.xw.Close()
+	case "json":
+		if tw.rows > 0 {
+			tw.bw.WriteString("\n")
+		}
+		tw.bw.WriteString("]\n")
+	}
+	if err == nil {
+		err = tw.bw.Flush()
+	}
+	if err != nil {
+		tw.abort()
 		return driver.NewError(driver.CodeFileNotFound, "寫入檔案時發生錯誤："+tw.path, "", err)
 	}
 	if err := tw.f.Close(); err != nil {

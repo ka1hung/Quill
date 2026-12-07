@@ -369,7 +369,7 @@ func (m *MaintenanceService) ImportData(ctx context.Context, serverID, job strin
 // ExportRequest 是「匯出資料」的設定：每個資料表一個 CSV 檔，或 xlsx 一個工作表。
 type ExportRequest struct {
 	Tables []driver.ObjectRef `json:"tables"`
-	Format string             `json:"format"` // csv 或 xlsx
+	Format string             `json:"format"` // csv、json（每個資料表一個檔案）或 xlsx
 	// Folder 是輸出資料夾（CSV）；Path 是輸出檔案（xlsx，所有資料表在同一個活頁簿）。
 	Folder string `json:"folder,omitempty"`
 	Path   string `json:"path,omitempty"`
@@ -458,7 +458,11 @@ func (m *MaintenanceService) ExportData(ctx context.Context, serverID, job strin
 	}
 	for i, t := range r.Tables {
 		prog(i*100/len(r.Tables), tableLabel(t))
-		path := filepath.Join(r.Folder, safeFileName(tableLabel(t))+".csv")
+		ext := ".csv"
+		if r.Format == "json" {
+			ext = ".json"
+		}
+		path := filepath.Join(r.Folder, safeFileName(tableLabel(t))+ext)
 		sink := &csvTableSink{path: path}
 		err := runSelect(ctx, sess, t, sink)
 		if err == nil {
