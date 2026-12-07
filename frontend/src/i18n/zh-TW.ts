@@ -42,6 +42,47 @@ const zhTW = {
   "error.unknown": "發生未預期的錯誤。",
   "error.canceled": "查詢已取消。",
   "error.readOnly": "這是唯讀連線，不能執行會修改資料的語句。",
+  // 工具列、分頁、狀態列
+  "toolbar.openFile": "開啟檔案",
+  "toolbar.execute": "執行",
+  "tab.untitled": "SQLQuery{n}.sql",
+  "tab.notConnected": "未連線",
+  "tab.close": "關閉",
+  "status.ready": "就緒",
+  "status.executing": "正在執行查詢...",
+  "status.succeeded": "查詢已成功執行。",
+  "status.failed": "查詢已完成，但發生錯誤。",
+  "status.canceled": "已取消查詢。",
+  "status.rows": "{n} 個資料列",
+  "status.readOnly": "唯讀",
+  "status.notConnected": "未連線。請開啟 SQLite 檔案或連接到伺服器。",
+
+  // 結果窗格
+  "results.bytes": "({n} 位元組)",
+  "results.line": "第 {n} 行",
+  "results.showDetails": "詳細資料",
+  "results.hideDetails": "隱藏詳細資料",
+  "results.noColumnName": "沒有資料行名稱",
+  "results.noResults": "沒有結果集。",
+
+  // 開檔
+  "file.filterSQLite": "SQLite 資料庫",
+  "file.filterSQL": "SQL 指令碼",
+  "file.filterAll": "所有檔案",
+  "file.dropHint": "把 SQLite 檔案拖曳到這裡即可開啟",
+  "empty.title": "開啟 SQLite 檔案或連接到伺服器即可開始查詢",
+
+  // 對話框
+  "dialog.ok": "確定",
+  "dialog.error": "錯誤",
+
+  // Go 端訊息代碼（driver.Message.Code）；{0}、{1} 依序代入參數
+  "msg.commandsCompleted": "命令已順利完成。",
+  "msg.canceledByUser": "使用者已取消查詢。",
+  "msg.completionTime": "完成時間: {0}",
+  "msg.loopBegin": "開始執行迴圈",
+  "msg.loopDone": "批次執行已完成 {0} 次。",
+  "msg.rowCap": "結果超過 {0} 列的顯示上限，只保留前 {0} 列。如需全部資料請使用匯出。",
 } as const;
 
 export default zhTW;

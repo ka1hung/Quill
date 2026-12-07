@@ -1,0 +1,53 @@
+import { useEffect, useState } from "react";
+import type { QuerySnapshot } from "../query/model";
+import { formatElapsed } from "../grid/format";
+import { useI18n } from "../i18n";
+
+function baseName(p: string): string {
+  return p.split(/[\\/]/).pop() ?? p;
+}
+
+/** 查詢視窗狀態列：執行狀態、伺服器、登入、資料庫、耗時、資料列數。 */
+export function StatusBar({ snap }: { snap?: QuerySnapshot }) {
+  const { t } = useI18n();
+  const [now, setNow] = useState(() => Date.now());
+  const running = snap?.status === "running";
+
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [running]);
+
+  if (!snap?.conn) {
+    return <div className="flex h-6 shrink-0 items-center border-t border-border bg-chrome px-2 text-[12px] text-fg-muted">{t("status.notConnected")}</div>;
+  }
+  const conn = snap.conn;
+  const elapsedNs = running && snap.startedAt ? (now - snap.startedAt) * 1e6 : snap.elapsedNs;
+  const statusText = {
+    idle: t("status.ready"),
+    running: t("status.executing"),
+    succeeded: t("status.succeeded"),
+    failed: t("status.failed"),
+    canceled: t("status.canceled"),
+  }[snap.status];
+  const icon = { idle: "", running: "⟳", succeeded: "✓", failed: "✕", canceled: "■" }[snap.status];
+  const server = conn.driver === "sqlite" ? baseName(conn.server) : conn.server;
+
+  return (
+    <div className="flex h-6 shrink-0 items-center gap-0 border-t border-border bg-chrome text-[12px]">
+      <div className={`flex-1 truncate px-2 ${snap.status === "failed" ? "text-danger" : ""}`}>
+        {icon ? <span className="mr-1">{icon}</span> : null}
+        {statusText}
+      </div>
+      {conn.readOnly ? <div className="border-l border-border px-2 font-semibold">{t("status.readOnly")}</div> : null}
+      <div className="max-w-64 truncate border-l border-border px-2" title={conn.server}>
+        {server}
+      </div>
+      {conn.user ? <div className="border-l border-border px-2">{conn.user}</div> : null}
+      <div className="border-l border-border px-2">{conn.database}</div>
+      <div className="border-l border-border px-2 tabular-nums">{formatElapsed(elapsedNs)}</div>
+      <div className="border-l border-border px-2 tabular-nums">{t("status.rows", { n: snap.rowCount })}</div>
+    </div>
+  );
+}

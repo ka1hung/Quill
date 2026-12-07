@@ -1,0 +1,73 @@
+import { forwardRef, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
+import { SqlEditor, type SqlEditorHandle } from "../editor/SqlEditor";
+import { ResultsPane } from "./ResultsPane";
+import type { QueryModel } from "./model";
+import { useCommands } from "../keymap/keymap";
+
+export interface QueryWindowHandle {
+  execute(): void;
+  setText(text: string): void;
+}
+
+interface Props {
+  model: QueryModel;
+  active: boolean;
+  initialText?: string;
+}
+
+/** 查詢視窗：上方編輯器、下方結果窗格，中間可拖曳調整高度。 */
+export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWindow({ model, active, initialText }, ref) {
+  const snap = useSyncExternalStore(model.subscribe, model.getSnapshot);
+  const editor = useRef<SqlEditorHandle>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const [split, setSplit] = useState(0.5); // 編輯器所佔高度比例
+
+  const execute = () => {
+    const e = editor.current;
+    if (!e || !snap.conn) return;
+    const { text, baseLine } = e.getExecutionText();
+    if (!text.trim()) return;
+    void model.execute(text, baseLine);
+  };
+
+  useImperativeHandle(ref, () => ({ execute, setText: (s: string) => editor.current?.setText(s) }));
+
+  useCommands(
+    {
+      "query.execute": execute,
+      "query.cancel": () => model.cancel(),
+      "results.toggle": () => model.toggleResults(),
+    },
+    active,
+  );
+
+  const startDrag = (e: React.PointerEvent) => {
+    const box = container.current?.getBoundingClientRect();
+    if (!box) return;
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => setSplit(Math.min(0.9, Math.max(0.1, (ev.clientY - box.top) / box.height)));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const showResults = snap.showResults;
+  return (
+    <div ref={container} className={`flex h-full min-h-0 flex-col ${active ? "" : "hidden"}`}>
+      <div className="min-h-0" style={{ flex: showResults ? `0 0 ${split * 100}%` : "1 1 auto" }}>
+        <SqlEditor ref={editor} dialect={model.dialect} initialText={initialText} />
+      </div>
+      {showResults ? (
+        <>
+          <div className="h-1 shrink-0 cursor-row-resize bg-border" onPointerDown={startDrag} />
+          <div className="min-h-0 flex-1">
+            <ResultsPane snap={snap} onTab={(t) => model.setTab(t)} onGotoLine={(l) => editor.current?.gotoLine(l)} />
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+});

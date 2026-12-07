@@ -108,6 +108,12 @@ export interface Message {
     "text": string;
 
     /**
+     * Code 不為空時，前端以 i18n 鍵 `msg.<Code>` 顯示（Args 依序代入 {0}、{1}…），Text 為 zh-TW 備援。
+     */
+    "code"?: string;
+    "args"?: string[] | null;
+
+    /**
      * Detail 是原始錯誤訊息（與 Text 不同時才提供），供「詳細資料」展開。
      */
     "detail"?: string;

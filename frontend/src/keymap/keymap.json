@@ -1,0 +1,8 @@
+{
+  "$comment": "快捷鍵唯一定義處（依 plan.md 附錄 A）。win＝Windows（與 SSMS 相同）；mac 省略時自動產生 Cmd 版並保留 Ctrl 原版。",
+  "query.execute": { "win": ["F5", "Ctrl+E"] },
+  "query.cancel": { "win": ["Alt+Pause"], "mac": ["Cmd+.", "Alt+Pause"] },
+  "query.new": { "win": ["Ctrl+N"] },
+  "file.open": { "win": ["Ctrl+O"] },
+  "results.toggle": { "win": ["Ctrl+R"] }
+}

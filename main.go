@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"quill/internal/driver"
 	_ "quill/internal/driver/sqlite"
@@ -24,6 +25,7 @@ func init() {
 	application.RegisterEvent[service.RowsEvent](service.EventRows)
 	application.RegisterEvent[service.MessageEvent](service.EventMessage)
 	application.RegisterEvent[service.DoneEvent](service.EventDone)
+	application.RegisterEvent[service.OpenFilesEvent](service.EventOpenFiles)
 }
 
 // marshalError 把服務方法回傳的錯誤轉為 {"code","message","suggestion","detail"}，
@@ -46,12 +48,29 @@ func main() {
 		app.Event.Emit(name, data)
 	})
 	query := service.NewQueryService(emitter)
+	appSvc := service.NewAppService(emitter)
 
 	app = application.New(application.Options{
 		Name:        "Quill",
 		Description: "SQLite + MSSQL query tool",
 		Services: []application.Service{
 			application.NewService(query),
+			application.NewService(appSvc),
+		},
+		// 檔案關聯：雙擊 .db 等檔案開啟（Windows 由命令列參數、macOS 由系統事件傳入）
+		FileAssociations: service.SQLiteExtensions(),
+		// 已開啟時再雙擊檔案：交給既有視窗開啟，不另開程式
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "tw.quill.app",
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if len(data.Args) > 1 {
+					appSvc.OpenFiles(data.Args[1:])
+				}
+				if w := app.Window.Current(); w != nil {
+					w.Restore()
+					w.Focus()
+				}
+			},
 		},
 		MarshalError: marshalError,
 		Assets: application.AssetOptions{
@@ -62,13 +81,22 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Quill",
-		Width:  1280,
-		Height: 800,
-		URL:    "/",
+	app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(e *application.ApplicationEvent) {
+		appSvc.OpenFiles([]string{e.Context().Filename()})
+	})
+
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:          "Quill",
+		Width:          1280,
+		Height:         800,
+		URL:            "/",
+		EnableFileDrop: true,
 		// 深淺色跟隨系統（macOS 預設即跟隨系統外觀）
 		Windows: application.WindowsWindow{Theme: application.SystemDefault},
+	})
+	// 拖曳檔案進視窗即開（前端根元素標示 data-file-drop-target）
+	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		appSvc.OpenFiles(e.Context().DroppedFiles())
 	})
 
 	if err := app.Run(); err != nil {

@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Dialogs, Events } from "@wailsio/runtime";
+import { AppService } from "../../bindings/quill/internal/service";
+import { I18nProvider, useI18n } from "../i18n";
+import { installKeymap, useCommands } from "../keymap/keymap";
+import { QueryModel, installQueryEvents, registerModel, unregisterModel } from "../query/model";
+import { QueryWindow } from "../query/QueryWindow";
+import { Toolbar } from "./Toolbar";
+import { StatusBar } from "./StatusBar";
+import { ErrorDialog } from "./ErrorDialog";
+import { toUserError, type UserError } from "./errors";
+
+interface Tab {
+  model: QueryModel;
+  initialText?: string;
+  fileName?: string;
+}
+
+function baseName(p: string): string {
+  return p.split(/[\\/]/).pop() ?? p;
+}
+
+function TabTitle({ tab }: { tab: Tab }) {
+  const { t } = useI18n();
+  const snap = useSyncExternalStore(tab.model.subscribe, tab.model.getSnapshot);
+  const name = tab.fileName ?? t("tab.untitled", { n: tab.model.number });
+  const conn = snap.conn;
+  const where = conn ? `${conn.driver === "sqlite" ? baseName(conn.server) : conn.server}.${conn.database}` : t("tab.notConnected");
+  return (
+    <span className="truncate">
+      {name} - {where}
+      {conn?.user ? ` (${conn.user})` : ""}
+    </span>
+  );
+}
+
+function Shell() {
+  const { t } = useI18n();
+  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [activeId, setActiveId] = useState<string>();
+  const [error, setError] = useState<UserError>();
+  const active = tabs.find((x) => x.model.id === activeId);
+  const activeSnap = useSyncExternalStore(
+    useCallback((fn: () => void) => active?.model.subscribe(fn) ?? (() => {}), [active]),
+    () => active?.model.getSnapshot(),
+  );
+  const tabsRef = useRef(tabs);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    tabsRef.current = tabs;
+    activeRef.current = active;
+  });
+
+  const addTab = useCallback((tab: Tab) => {
+    registerModel(tab.model);
+    setTabs((prev) => [...prev, tab]);
+    setActiveId(tab.model.id);
+  }, []);
+
+  const closeTab = useCallback((id: string) => {
+    const tab = tabsRef.current.find((x) => x.model.id === id);
+    if (!tab) return;
+    tab.model.cancel();
+    tab.model.dispose();
+    unregisterModel(tab.model);
+    setTabs((prev) => {
+      const next = prev.filter((x) => x.model.id !== id);
+      setActiveId((cur) => (cur === id ? next[next.length - 1]?.model.id : cur));
+      return next;
+    });
+  }, []);
+
+  /** 新增查詢：與目前視窗連到同一個資料庫（同 SSMS）。 */
+  const newQuery = useCallback(async () => {
+    const model = new QueryModel();
+    addTab({ model });
+    const conn = activeRef.current?.model.getSnapshot().conn;
+    if (conn?.driver === "sqlite") {
+      await model.openFile(conn.server, conn.readOnly).catch(() => {});
+    }
+  }, [addTab]);
+
+  /** 開啟檔案：SQLite 檔開新查詢視窗並連線；.sql 載入新查詢視窗。 */
+  const openPaths = useCallback(
+    async (paths: string[]) => {
+      for (const path of paths) {
+        try {
+          const kind = await AppService.FileKind(path);
+          if (kind === "sqlite") {
+            const cur = activeRef.current;
+            const reuse = cur && !cur.model.getSnapshot().conn ? cur.model : undefined;
+            const model = reuse ?? new QueryModel();
+            if (!reuse) addTab({ model });
+            await model.openFile(path);
+          } else {
+            const text = await AppService.ReadTextFile(path);
+            const model = new QueryModel();
+            addTab({ model, initialText: text, fileName: baseName(path) });
+            const conn = activeRef.current?.model.getSnapshot().conn;
+            if (conn?.driver === "sqlite") await model.openFile(conn.server, conn.readOnly).catch(() => {});
+          }
+        } catch (e) {
+          setError(toUserError(e));
+        }
+      }
+    },
+    [addTab],
+  );
+
+  const openDialog = useCallback(async () => {
+    try {
+      const picked = await Dialogs.OpenFile({
+        Title: t("toolbar.openFile"),
+        CanChooseFiles: true,
+        AllowsMultipleSelection: true,
+        Filters: [
+          { DisplayName: t("file.filterSQLite"), Pattern: "*.db;*.sqlite;*.sqlite3;*.db3" },
+          { DisplayName: t("file.filterSQL"), Pattern: "*.sql" },
+          { DisplayName: t("file.filterAll"), Pattern: "*.*" },
+        ],
+      });
+      const paths = (Array.isArray(picked) ? picked : [picked]).filter(Boolean);
+      if (paths.length) await openPaths(paths);
+    } catch (e) {
+      setError(toUserError(e));
+    }
+  }, [openPaths, t]);
+
+  useCommands({ "query.new": () => void newQuery(), "file.open": () => void openDialog() });
+
+  // 啟動：安裝快捷鍵與事件、處理啟動前收到的檔案（檔案關聯、拖曳）
+  useEffect(() => {
+    const uninstall = installKeymap();
+    installQueryEvents();
+    const off = Events.On("app:open-files", (e) => void openPaths(e.data.paths ?? []));
+    void AppService.TakePendingFiles().then((paths) => {
+      if (paths?.length) void openPaths(paths);
+      else if (tabsRef.current.length === 0) addTab({ model: new QueryModel() });
+    });
+    return () => {
+      uninstall();
+      off();
+    };
+  }, [openPaths, addTab]);
+
+  const shownError = error ?? activeSnap?.error;
+  const closeError = () => {
+    setError(undefined);
+    active?.model.clearError();
+  };
+
+  return (
+    <div className="flex h-full flex-col bg-surface text-fg" data-file-drop-target>
+      <Toolbar connected={!!activeSnap?.conn} running={activeSnap?.status === "running"} />
+      <div className="flex h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
+        {tabs.map((tab) => (
+          <div
+            key={tab.model.id}
+            className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${tab.model.id === activeId ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
+            onMouseDown={(e) => {
+              if (e.button === 1) closeTab(tab.model.id);
+              else setActiveId(tab.model.id);
+            }}
+          >
+            <TabTitle tab={tab} />
+            <button className="opacity-50 hover:opacity-100" title={t("tab.close")} onClick={(e) => (e.stopPropagation(), closeTab(tab.model.id))}>
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="relative min-h-0 flex-1">
+        {tabs.map((tab) => (
+          <QueryWindow key={tab.model.id} model={tab.model} active={tab.model.id === activeId} initialText={tab.initialText} />
+        ))}
+        {tabs.length === 0 ? <div className="p-6 text-fg-muted">{t("empty.title")}</div> : null}
+      </div>
+      <StatusBar snap={activeSnap} />
+      {shownError ? <ErrorDialog error={shownError} onClose={closeError} /> : null}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <I18nProvider>
+      <Shell />
+    </I18nProvider>
+  );
+}

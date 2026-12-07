@@ -50,6 +50,13 @@ export interface MessageEvent {
 }
 
 /**
+ * OpenFilesEvent 是 EventOpenFiles 的資料。
+ */
+export interface OpenFilesEvent {
+    "paths": string[] | null;
+}
+
+/**
  * ResultSetEvent：一個新的結果集開始。
  */
 export interface ResultSetEvent {

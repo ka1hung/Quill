@@ -42,6 +42,42 @@ const en: Messages = {
   "error.unknown": "An unexpected error occurred.",
   "error.canceled": "Query was canceled.",
   "error.readOnly": "This is a read-only connection; statements that modify data are not allowed.",
+  "toolbar.openFile": "Open File",
+  "toolbar.execute": "Execute",
+  "tab.untitled": "SQLQuery{n}.sql",
+  "tab.notConnected": "not connected",
+  "tab.close": "Close",
+  "status.ready": "Ready",
+  "status.executing": "Executing query...",
+  "status.succeeded": "Query executed successfully.",
+  "status.failed": "Query completed with errors.",
+  "status.canceled": "Query canceled.",
+  "status.rows": "{n} rows",
+  "status.readOnly": "Read-only",
+  "status.notConnected": "Not connected. Open a SQLite file or connect to a server.",
+
+  "results.bytes": "({n} bytes)",
+  "results.line": "Line {n}",
+  "results.showDetails": "Details",
+  "results.hideDetails": "Hide details",
+  "results.noColumnName": "No column name",
+  "results.noResults": "No result sets.",
+
+  "file.filterSQLite": "SQLite database",
+  "file.filterSQL": "SQL script",
+  "file.filterAll": "All files",
+  "file.dropHint": "Drop a SQLite file here to open it",
+  "empty.title": "Open a SQLite file or connect to a server to start querying",
+
+  "dialog.ok": "OK",
+  "dialog.error": "Error",
+
+  "msg.commandsCompleted": "Commands completed successfully.",
+  "msg.canceledByUser": "Query was canceled by user.",
+  "msg.completionTime": "Completion time: {0}",
+  "msg.loopBegin": "Beginning execution loop",
+  "msg.loopDone": "Batch execution completed {0} times.",
+  "msg.rowCap": "The result exceeds the {0}-row display limit; only the first {0} rows are kept. Use Export to get all rows.",
 };
 
 export default en;

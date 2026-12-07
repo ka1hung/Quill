@@ -120,6 +120,9 @@ const (
 type Message struct {
 	Kind MessageKind `json:"kind"`
 	Text string      `json:"text"`
+	// Code 不為空時，前端以 i18n 鍵 `msg.<Code>` 顯示（Args 依序代入 {0}、{1}…），Text 為 zh-TW 備援。
+	Code string   `json:"code,omitempty"`
+	Args []string `json:"args,omitempty"`
 	// Detail 是原始錯誤訊息（與 Text 不同時才提供），供「詳細資料」展開。
 	Detail string `json:"detail,omitempty"`
 	// RowsAffected 僅在 Kind == MsgRowsAffected 時有意義。

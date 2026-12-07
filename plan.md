@@ -105,9 +105,9 @@ type ResultSink interface {
 - [x] `splitter`：SQLite 分號切句（略過字串、註解、CREATE TRIGGER 內的分號），附單元測試
 - [x] `QueryService`：每個查詢視窗一個 goroutine + context；結果以 Wails 事件分批推送（先 1,000 列，捲動再取；上限預設 100,000 列，可設定）
 - [x] 取消執行：cancel context
-- [ ] 前端：查詢視窗（CodeMirror，語法高亮）、結果窗格（Glide Data Grid）、訊息分頁
-- [ ] 拖曳 .db 檔進視窗即開；macOS / Windows 檔案關聯雙擊開啟
-- [ ] 型別呈現：NULL 淡黃底、decimal 以字串傳遞、BLOB 顯示前 32 bytes 十六進位＋長度
+- [x] 前端：查詢視窗（CodeMirror，語法高亮）、結果窗格（Glide Data Grid）、訊息分頁
+- [x] 拖曳 .db 檔進視窗即開；macOS / Windows 檔案關聯雙擊開啟
+- [x] 型別呈現：NULL 淡黃底、decimal 以字串傳遞、BLOB 顯示前 32 bytes 十六進位＋長度
 
 **驗收**：開 100 MB 的 SQLite 檔、跑 SELECT 10 萬列，捲動不卡；執行中可取消。
 

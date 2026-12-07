@@ -311,7 +311,7 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 		}
 		repeat := max(st.Repeat, 1)
 		if repeat > 1 {
-			sink.Message(driver.Message{Kind: driver.MsgInfo, Text: "開始執行迴圈"})
+			sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "loopBegin", Text: "開始執行迴圈"})
 		}
 		for i := 0; i < repeat; i++ {
 			err := w.sess.Execute(ctx, st, sink)
@@ -337,16 +337,17 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 			break
 		}
 		if repeat > 1 {
-			sink.Message(driver.Message{Kind: driver.MsgInfo, Text: fmt.Sprintf("批次執行已完成 %d 次。", repeat)})
+			sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "loopDone", Args: []string{strconv.Itoa(repeat)}, Text: fmt.Sprintf("批次執行已完成 %d 次。", repeat)})
 		}
 	}
 
 	if canceled {
-		sink.Message(driver.Message{Kind: driver.MsgError, Text: "使用者已取消查詢。"})
+		sink.Message(driver.Message{Kind: driver.MsgError, Code: "canceledByUser", Text: "使用者已取消查詢。"})
 	} else if sink.messages == 0 {
-		sink.Message(driver.Message{Kind: driver.MsgInfo, Text: "命令已順利完成。"})
+		sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "commandsCompleted", Text: "命令已順利完成。"})
 	}
-	sink.Message(driver.Message{Kind: driver.MsgInfo, Text: "完成時間: " + time.Now().Format("2006-01-02T15:04:05.0000000-07:00")})
+	now := time.Now().Format("2006-01-02T15:04:05.0000000-07:00")
+	sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "completionTime", Args: []string{now}, Text: "完成時間: " + now})
 
 	s.emit.Emit(EventDone, DoneEvent{
 		WindowID:  w.id,
@@ -404,7 +405,7 @@ func (k *runSink) Rows(batch [][]any) {
 
 	if total > int64(k.maxRows) && !k.capWarned {
 		k.capWarned = true
-		k.Message(driver.Message{Kind: driver.MsgWarning,
+		k.Message(driver.Message{Kind: driver.MsgWarning, Code: "rowCap", Args: []string{strconv.Itoa(k.maxRows)},
 			Text: fmt.Sprintf("結果超過 %d 列的顯示上限，只保留前 %d 列。如需全部資料請使用匯出。", k.maxRows, k.maxRows)})
 	}
 	now := time.Now()

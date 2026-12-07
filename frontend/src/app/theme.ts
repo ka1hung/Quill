@@ -30,3 +30,63 @@ export function subscribeColorScheme(onChange: () => void): () => void {
 export function useColorScheme(): ColorScheme {
   return useSyncExternalStore(subscribeColorScheme, getColorScheme, () => "light");
 }
+
+/** 需要在 JS 端設定顏色的元件（方格、編輯器）使用的調色盤；與 index.css 的 token 一致。 */
+export interface Palette {
+  surface: string;
+  surfaceAlt: string;
+  chrome: string;
+  border: string;
+  fg: string;
+  fgMuted: string;
+  accent: string;
+  selection: string;
+  nullBg: string;
+  keyword: string;
+  string: string;
+  comment: string;
+  number: string;
+  func: string;
+  operator: string;
+}
+
+const LIGHT: Palette = {
+  surface: "#ffffff",
+  surfaceAlt: "#f3f3f3",
+  chrome: "#eeeef2",
+  border: "#cccedb",
+  fg: "#1e1e1e",
+  fgMuted: "#6d6d6d",
+  accent: "#007acc",
+  selection: "#cce8ff",
+  nullBg: "#ffffe1",
+  // SSMS 預設語法色彩
+  keyword: "#0000ff",
+  string: "#ff0000",
+  comment: "#008000",
+  number: "#000000",
+  func: "#ff00ff",
+  operator: "#808080",
+};
+
+const DARK: Palette = {
+  surface: "#1e1e1e",
+  surfaceAlt: "#252526",
+  chrome: "#2d2d30",
+  border: "#3f3f46",
+  fg: "#d4d4d4",
+  fgMuted: "#9d9d9d",
+  accent: "#3794ff",
+  selection: "#264f78",
+  nullBg: "#4b4b2a",
+  keyword: "#569cd6",
+  string: "#ce9178",
+  comment: "#6a9955",
+  number: "#b5cea8",
+  func: "#dcdcaa",
+  operator: "#b4b4b4",
+};
+
+export function palette(scheme: ColorScheme): Palette {
+  return scheme === "dark" ? DARK : LIGHT;
+}
