@@ -43,6 +43,19 @@ func TestHistoryAndReconnect(t *testing.T) {
 	if list[0].OK || list[1].SQL != "SELECT 1" || !list[1].OK || list[1].Server != dbPath || list[1].Rows != 1 {
 		t.Fatalf("entries = %+v", list)
 	}
+	// 關閉「不記錄含 PASSWORD 的語句」後照常記錄
+	h.SetSkipPassword(false)
+	q.Execute("w1", "SELECT 'PASSWORD = y'", 1)
+	rec.wait(t)
+	if list, _ = h.History(ctx, "PASSWORD", 0, 0); len(list) != 1 {
+		t.Fatalf("with option off = %+v", list)
+	}
+	if err := h.ClearHistory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = h.History(ctx, "", 0, 0); len(list) != 0 {
+		t.Fatalf("after clear = %+v", list)
+	}
 
 	// 還原：SQLite 沒有已存連線時直接開檔
 	info, err := cs.Reconnect(ctx, "w2", "sqlite", dbPath, "", "main", true)

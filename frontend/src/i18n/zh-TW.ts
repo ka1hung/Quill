@@ -98,6 +98,8 @@ const zhTW = {
   "cmd.settings.macCtrl": "Mac：同時綁定 Ctrl 版快捷鍵",
   "palette.placeholder": "輸入指令名稱…",
   "palette.empty": "沒有符合的指令",
+  "cmd.settings.historySkipPassword": "查詢歷史不記錄含 PASSWORD 的語句",
+  "history.skipPassword": "不記錄含 PASSWORD 的語句",
   "palette.on": "開啟",
   "palette.off": "關閉",
   "tab.close": "關閉",

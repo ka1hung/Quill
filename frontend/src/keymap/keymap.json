@@ -3,6 +3,7 @@
   "query.execute": { "win": ["F5", "Ctrl+E"] },
   "query.executeCurrent": { "win": ["Ctrl+Shift+E"] },
   "settings.cursorStatement": { "win": [] },
+  "settings.historySkipPassword": { "win": [] },
   "query.cancel": { "win": ["Alt+Pause"], "mac": ["Cmd+.", "Alt+Pause"] },
   "query.new": { "win": ["Ctrl+N"] },
   "file.open": { "win": ["Ctrl+O"] },

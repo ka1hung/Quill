@@ -97,6 +97,8 @@ const en: Messages = {
   "cmd.settings.macCtrl": "Mac: also bind Ctrl shortcuts",
   "palette.placeholder": "Type a command name…",
   "palette.empty": "No matching commands",
+  "cmd.settings.historySkipPassword": "Don't record statements containing PASSWORD in history",
+  "history.skipPassword": "Don't record statements containing PASSWORD",
   "palette.on": "On",
   "palette.off": "Off",
   "tab.close": "Close",

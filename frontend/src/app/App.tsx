@@ -18,6 +18,7 @@ import { QueryWindow } from "../query/QueryWindow";
 import { Toolbar } from "./Toolbar";
 import { StatusBar } from "./StatusBar";
 import { ErrorDialog } from "./ErrorDialog";
+import { syncHistorySettings } from "./settings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { CommandPalette } from "./CommandPalette";
 import { HistoryDialog } from "./HistoryDialog";
@@ -364,6 +365,7 @@ function Shell() {
   useEffect(() => {
     const uninstall = installKeymap();
     installQueryEvents();
+    syncHistorySettings();
     const off = Events.On("app:open-files", (e) => void openPaths(e.data.paths ?? []));
     void (async () => {
       // 還原上次未關閉的查詢視窗（自動保存），再處理啟動前收到的檔案

@@ -48,3 +48,10 @@ export function History(query: string, offset: number, limit: number): $Cancella
 export function SaveDraft(d: store$0.Draft): $CancellablePromise<void> {
     return $Call.ByID(646403701, d);
 }
+
+/**
+ * SetSkipPassword 設定選項「不記錄含 PASSWORD 的語句」（預設開啟）。
+ */
+export function SetSkipPassword(on: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2139633195, on);
+}
