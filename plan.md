@@ -115,7 +115,7 @@ type ResultSink interface {
 
 - [x] `driver/mssql`：SQL 驗證、Windows 驗證（Windows 用目前身分；Mac 用 網域\帳號＋密碼）、具名執行個體 `host\SQLEXPRESS`、加密選項、信任伺服器憑證、連線逾時、應用程式名稱
 - [x] 連到 2016 以前的版本時，顯示「不支援的 SQL Server 版本」而不是 TLS 錯誤
-- [ ] `splitter`：`GO` 分批（含 `GO 5`），單元測試涵蓋字串／註解內的 GO
+- [x] `splitter`：`GO` 分批（含 `GO 5`），單元測試涵蓋字串／註解內的 GO
 - [ ] 多結果集：同一個「結果」分頁內上下排列
 - [ ] 訊息分頁：PRINT、「(N 個資料列受到影響)」、每句耗時、錯誤＋行號（雙擊跳行）
 - [x] 型別：uniqueidentifier 轉標準 GUID 字串、datetime2 含毫秒、varchar 中文依定序解碼
