@@ -4,11 +4,13 @@
 import * as AppService from "./appservice.js";
 import * as ConnectionService from "./connectionservice.js";
 import * as ExplorerService from "./explorerservice.js";
+import * as HistoryService from "./historyservice.js";
 import * as QueryService from "./queryservice.js";
 export {
     AppService,
     ConnectionService,
     ExplorerService,
+    HistoryService,
     QueryService
 };
 

@@ -55,3 +55,58 @@ func TestConnections(t *testing.T) {
 		t.Error("password must never be stored")
 	}
 }
+
+func TestHistoryAndDrafts(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "q.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, q := range []string{"SELECT 1", "SELECT * FROM 訂單", "UPDATE t SET a = '50%'"} {
+		if err := s.AddHistory(ctx, HistoryEntry{Driver: "mssql", Server: "srv", Database: "db", SQL: q, ElapsedMs: 5, Rows: 1, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := s.History(ctx, "", 0, 10)
+	if err != nil || len(all) != 3 || all[0].SQL != "UPDATE t SET a = '50%'" {
+		t.Fatalf("history = %+v %v", all, err)
+	}
+	if got, _ := s.History(ctx, "訂單", 0, 10); len(got) != 1 {
+		t.Fatalf("search = %+v", got)
+	}
+	if got, _ := s.History(ctx, "50%", 0, 10); len(got) != 1 {
+		t.Fatalf("like escape = %+v", got)
+	}
+	if got, _ := s.History(ctx, "select srv", 0, 10); len(got) != 2 {
+		t.Fatalf("multi word = %+v", got)
+	}
+	if err := s.ClearHistory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.History(ctx, "", 0, 10); len(got) != 0 {
+		t.Fatal("not cleared")
+	}
+
+	if err := s.PutDraft(ctx, Draft{Key: "b", Order: 2, Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	s.PutDraft(ctx, Draft{Key: "a", Order: 1, Text: "y", Dirty: true, Driver: "mssql", Server: "srv"})
+	s.PutDraft(ctx, Draft{Key: "b", Order: 2, Text: "x2"})
+	ds, err := s.Drafts(ctx)
+	if err != nil || len(ds) != 2 || ds[0].Key != "a" || !ds[0].Dirty || ds[1].Text != "x2" {
+		t.Fatalf("drafts = %+v %v", ds, err)
+	}
+	s.DeleteDraft(ctx, "a")
+	if ds, _ := s.Drafts(ctx); len(ds) != 1 {
+		t.Fatalf("after delete = %+v", ds)
+	}
+
+	saved, _ := s.SaveConnection(ctx, Connection{Driver: "mssql", Server: "SRV", User: "sa"})
+	if c, ok, err := s.FindConnectionFor(ctx, "mssql", "srv", "SA"); err != nil || !ok || c.ID != saved.ID {
+		t.Fatalf("find = %+v %v %v", c, ok, err)
+	}
+	if _, ok, _ := s.FindConnectionFor(ctx, "mssql", "other", "sa"); ok {
+		t.Fatal("should not find")
+	}
+}

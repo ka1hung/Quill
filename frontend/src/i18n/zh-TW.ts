@@ -131,6 +131,15 @@ const zhTW = {
   // 對話框
   "dialog.ok": "確定",
   "dialog.cancel": "取消",
+  "dialog.close": "關閉",
+  "history.title": "查詢歷史",
+  "history.search": "搜尋 SQL、伺服器或資料庫…",
+  "history.open": "開啟",
+  "history.rerun": "重新執行",
+  "history.clear": "清除歷史",
+  "history.confirmClear": "要清除所有查詢歷史嗎？",
+  "history.empty": "沒有查詢歷史",
+  "cmd.view.history": "查詢歷史",
   "dialog.yes": "是",
   "dialog.no": "否",
 

@@ -120,6 +120,16 @@ type ConnInfo struct {
 	Color    string `json:"color,omitempty"` // 連線的「使用自訂色彩」
 }
 
+// RunRecord 是一次執行的摘要（寫入查詢歷史）。
+type RunRecord struct {
+	Info     ConnInfo
+	SQL      string
+	Elapsed  time.Duration
+	Rows     int64
+	OK       bool
+	Canceled bool
+}
+
 // QueryService 管理查詢視窗的連線與執行。
 type QueryService struct {
 	emit    Emitter
@@ -131,6 +141,8 @@ type QueryService struct {
 
 	// onConnected 在查詢視窗連線成功後呼叫（物件總管據此加入伺服器）。
 	onConnected func(cfg driver.ConnConfig, color string)
+	// onRun 在每次執行結束後呼叫（查詢歷史）。
+	onRun func(RunRecord)
 }
 
 type window struct {
@@ -528,11 +540,22 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 		sink.text = &textFormatter{emit: sink.appendText}
 	}
 	args := opt.Args
-	defer func() {
+	// 查詢歷史記錄執行「前」所在的資料庫（指令碼中的 USE 會改變它），重跑時才會回到同一處
+	w.mu.Lock()
+	startInfo := w.info
+	w.mu.Unlock()
+	// 執行結束：在送出完成事件「之前」清掉執行中狀態，前端收到完成後立刻再執行才不會被擋
+	finished := false
+	finish := func() {
+		if finished {
+			return
+		}
+		finished = true
 		w.mu.Lock()
 		w.cancel = nil
 		w.mu.Unlock()
-	}()
+	}
+	defer finish()
 
 	canceled := false
 	for _, st := range w.sess.Split(sqlText) {
@@ -595,6 +618,10 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 		w.mu.Lock()
 		w.info.Database = db
 		w.mu.Unlock()
+	}
+	finish()
+	if s.onRun != nil {
+		s.onRun(RunRecord{Info: startInfo, SQL: sqlText, Elapsed: elapsed, Rows: sink.rowCount, OK: sink.errors == 0 && !canceled, Canceled: canceled})
 	}
 	s.emit.Emit(EventDone, DoneEvent{
 		WindowID:  w.id,

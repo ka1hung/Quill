@@ -9,7 +9,7 @@ import { EditWindow } from "../edit/EditWindow";
 import { PropertiesPanel } from "../properties/PropertiesPanel";
 import { setProperties } from "../properties/store";
 import { ObjectKind } from "../../bindings/quill/internal/driver/models";
-import { AppService, ExplorerService } from "../../bindings/quill/internal/service";
+import { AppService, ConnectionService, ExplorerService, HistoryService } from "../../bindings/quill/internal/service";
 import { ObjectExplorer, type ObjectExplorerHandle } from "../explorer/ObjectExplorer";
 import { I18nProvider, lookup, useI18n } from "../i18n";
 import { installKeymap, useCommands } from "../keymap/keymap";
@@ -20,6 +20,8 @@ import { StatusBar } from "./StatusBar";
 import { ErrorDialog } from "./ErrorDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { CommandPalette } from "./CommandPalette";
+import { HistoryDialog } from "./HistoryDialog";
+import type { HistoryEntry } from "../../bindings/quill/internal/store/models";
 import { ConnectDialog } from "./ConnectDialog";
 import { toUserError, type UserError } from "./errors";
 
@@ -64,6 +66,7 @@ function Shell() {
   const [showExplorer, setShowExplorer] = useState(true);
   const [showProps, setShowProps] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [explorerWidth, setExplorerWidth] = useState(280);
   const explorer = useRef<ObjectExplorerHandle>(null);
   const [execProc, setExecProc] = useState<{ node: TreeNode; params: Parameter[] }>();
@@ -78,6 +81,7 @@ function Shell() {
   useEffect(() => {
     tabsRef.current = tabs;
     activeRef.current = active;
+    tabs.forEach((tab, i) => (tab.model.order = i)); // 自動保存還原時的分頁順序
   });
 
   const addTab = useCallback((tab: Tab) => {
@@ -97,6 +101,7 @@ function Shell() {
       return;
     }
     tab.model.cancel();
+    tab.model.discardDraft();
     tab.model.dispose();
     unregisterModel(tab.model);
     setTabs((prev) => {
@@ -105,6 +110,23 @@ function Shell() {
       return next;
     });
   }, []);
+
+  /** 從查詢歷史開啟：新查詢視窗、連到當時的伺服器與資料庫；run 時連上後直接執行。 */
+  const openHistory = useCallback(
+    (h: HistoryEntry, run: boolean) => {
+      const model = new QueryModel();
+      addTab({ model, initialText: h.sql });
+      const exec = () => void model.execute(h.sql, 1);
+      ConnectionService.Reconnect(model.id, h.driver, h.server, h.user, h.database, false)
+        .then((conn) => {
+          model.setConn(conn);
+          if (run) exec();
+        })
+        // 連不上（沒記住密碼等）：開「連接到伺服器」，連上後照樣執行
+        .catch(() => setConnectFor({ model, then: run ? exec : undefined }));
+    },
+    [addTab],
+  );
 
   /** 新增查詢：與目前視窗連到同一個資料庫（同 SSMS）；目前沒有連線時開啟「連接到伺服器」。 */
   const newQuery = useCallback(async () => {
@@ -259,6 +281,7 @@ function Shell() {
 
   useCommands({ "query.new": () => void newQuery(),
     "palette.open": () => setShowPalette(true),
+    "view.history": () => setShowHistory(true),
     "tab.close": () => {
       const id = activeRef.current?.model.id;
       if (id) closeTab(id);
@@ -279,7 +302,25 @@ function Shell() {
     const uninstall = installKeymap();
     installQueryEvents();
     const off = Events.On("app:open-files", (e) => void openPaths(e.data.paths ?? []));
-    void AppService.TakePendingFiles().then((paths) => {
+    void (async () => {
+      // 還原上次未關閉的查詢視窗（自動保存），再處理啟動前收到的檔案
+      const drafts = (await HistoryService.Drafts().catch(() => null)) ?? [];
+      for (const d of drafts) {
+        const model = new QueryModel();
+        model.draftKey = d.key;
+        if (d.filePath) {
+          // 已存檔：未修改的以內容為基準；有修改的以磁碟上的檔案為基準（標題顯示 *）
+          const onDisk = d.dirty ? await AppService.ReadTextFile(d.filePath).catch(() => "") : d.text;
+          model.loadedFile(d.filePath, onDisk);
+        } else model.baseline("");
+        addTab({ model, initialText: d.text });
+        model.textChanged(d.text);
+        if (d.driver)
+          void ConnectionService.Reconnect(model.id, d.driver, d.server, d.user, d.database, d.readOnly)
+            .then((conn) => model.setConn(conn))
+            .catch(() => undefined); // 連不上（沒記住密碼等）就保持未連線，使用者按執行時再連
+      }
+      const paths = await AppService.TakePendingFiles();
       if (paths?.length) void openPaths(paths);
       else if (tabsRef.current.length === 0) {
         // 啟動時沒有要開的檔案：同 SSMS 先顯示「連接到伺服器」
@@ -287,7 +328,7 @@ function Shell() {
         addTab({ model });
         setConnectFor({ model });
       }
-    });
+    })();
     return () => {
       uninstall();
       off();
@@ -395,6 +436,7 @@ function Shell() {
         />
       ) : null}
       {showPalette ? <CommandPalette onClose={() => setShowPalette(false)} /> : null}
+      {showHistory ? <HistoryDialog onClose={() => setShowHistory(false)} onOpen={openHistory} onError={setError} /> : null}
       {askSave ? (
         <ConfirmDialog
           message={t("file.saveChanges")}

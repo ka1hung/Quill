@@ -52,6 +52,32 @@ var migrations = []string{
 		remember_password INTEGER NOT NULL DEFAULT 0,
 		last_used INTEGER NOT NULL DEFAULT 0
 	)`,
+	`CREATE TABLE history (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		at INTEGER NOT NULL,
+		driver TEXT NOT NULL DEFAULT '',
+		server TEXT NOT NULL DEFAULT '',
+		user TEXT NOT NULL DEFAULT '',
+		database TEXT NOT NULL DEFAULT '',
+		sql TEXT NOT NULL,
+		elapsed_ms INTEGER NOT NULL DEFAULT 0,
+		rows INTEGER NOT NULL DEFAULT 0,
+		ok INTEGER NOT NULL DEFAULT 1
+	);
+	CREATE INDEX history_at ON history(at);
+	CREATE TABLE drafts (
+		key TEXT PRIMARY KEY,
+		ord INTEGER NOT NULL DEFAULT 0,
+		file_path TEXT NOT NULL DEFAULT '',
+		text TEXT NOT NULL DEFAULT '',
+		dirty INTEGER NOT NULL DEFAULT 0,
+		driver TEXT NOT NULL DEFAULT '',
+		server TEXT NOT NULL DEFAULT '',
+		user TEXT NOT NULL DEFAULT '',
+		database TEXT NOT NULL DEFAULT '',
+		read_only INTEGER NOT NULL DEFAULT 0,
+		updated INTEGER NOT NULL DEFAULT 0
+	)`,
 }
 
 // Open 開啟（必要時建立）本機設定資料庫。

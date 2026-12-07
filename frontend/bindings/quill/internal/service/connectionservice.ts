@@ -39,3 +39,11 @@ export function Delete(id: string): $CancellablePromise<void> {
 export function List(): $CancellablePromise<$models.SavedConnection[] | null> {
     return $Call.ByID(4083110259);
 }
+
+/**
+ * Reconnect 還原查詢視窗時重新連線：SQLite 直接開檔；MSSQL 找相同伺服器＋登入的已存連線，
+ * 用已記住的密碼（或 Windows 驗證）連線，再切到原本的資料庫。沒有可用的密碼時回傳錯誤，查詢視窗保持未連線。
+ */
+export function Reconnect(windowID: string, driverName: string, server: string, user: string, database: string, readOnly: boolean): $CancellablePromise<$models.ConnInfo> {
+    return $Call.ByID(92309848, windowID, driverName, server, user, database, readOnly);
+}

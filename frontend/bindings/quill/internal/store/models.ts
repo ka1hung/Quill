@@ -29,3 +29,35 @@ export interface Connection {
     "rememberPassword": boolean;
     "lastUsed": string;
 }
+
+/**
+ * Draft 是自動保存的查詢視窗內容（程式重新開啟時還原）。不含密碼。
+ */
+export interface Draft {
+    "key": string;
+    "order": number;
+    "filePath": string;
+    "text": string;
+    "dirty": boolean;
+    "driver": string;
+    "server": string;
+    "user": string;
+    "database": string;
+    "readOnly": boolean;
+}
+
+/**
+ * HistoryEntry 是一筆查詢歷史。
+ */
+export interface HistoryEntry {
+    "id": number;
+    "at": string;
+    "driver": string;
+    "server": string;
+    "user": string;
+    "database": string;
+    "sql": string;
+    "elapsedMs": number;
+    "rows": number;
+    "ok": boolean;
+}

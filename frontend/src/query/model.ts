@@ -1,5 +1,5 @@
 import { Dialogs, Events } from "@wailsio/runtime";
-import { AppService, QueryService } from "../../bindings/quill/internal/service";
+import { AppService, HistoryService, QueryService } from "../../bindings/quill/internal/service";
 import type { ConnInfo, DoneEvent, MessageEvent, ResultSetEvent, RowsEvent, TextEvent, TextLine } from "../../bindings/quill/internal/service";
 import type { Column, Message } from "../../bindings/quill/internal/driver/models";
 import { toUserError, type UserError } from "../app/errors";
@@ -67,14 +67,62 @@ export class QueryModel {
     dirty: false,
   };
   private savedText = "";
-  /** 查詢視窗註冊的取得編輯器內容函式（存檔用）。 */
+  private baselineSet = false;
+  /** 查詢視窗註冊的取得編輯器內容函式（存檔、自動保存用）。 */
   textSource?: () => string;
+  /** 自動保存的鍵：還原的分頁沿用上次的鍵，之後的保存覆蓋同一筆。 */
+  draftKey: string;
+  /** 分頁順序（自動保存還原時依此排列）。 */
+  order = 0;
+  private draftTimer?: ReturnType<typeof setTimeout>;
   private listeners = new Set<() => void>();
   private awaitingRun = false;
 
   constructor() {
     this.number = ++windowSeq;
     this.id = `w${this.number}-${Date.now().toString(36)}`;
+    this.draftKey = this.id;
+  }
+
+  /**
+   * 自動保存（內容或連線變更後 1 秒）：程式關閉或當掉後重新開啟時還原所有查詢視窗。
+   * 空白且沒有檔案的視窗不保存。密碼不在其中（重新連線時用已記住的密碼）。
+   */
+  scheduleDraft(): void {
+    if (!this.textSource) return;
+    clearTimeout(this.draftTimer);
+    this.draftTimer = setTimeout(() => void this.persistDraft(), 1000);
+  }
+
+  private async persistDraft(): Promise<void> {
+    const text = this.textSource?.();
+    if (text === undefined) return;
+    const { filePath, dirty, conn } = this.snap;
+    try {
+      if (!text && !filePath) await HistoryService.DeleteDraft(this.draftKey);
+      else
+        await HistoryService.SaveDraft({
+          key: this.draftKey,
+          order: this.order,
+          filePath: filePath ?? "",
+          text,
+          dirty,
+          driver: conn?.driver ?? "",
+          server: conn?.server ?? "",
+          user: conn?.user ?? "",
+          database: conn?.database ?? "",
+          readOnly: conn?.readOnly ?? false,
+        });
+    } catch {
+      /* 自動保存失敗不打斷使用者 */
+    }
+  }
+
+  /** 使用者關閉查詢視窗：刪除自動保存的內容。 */
+  discardDraft(): void {
+    clearTimeout(this.draftTimer);
+    this.textSource = undefined;
+    void HistoryService.DeleteDraft(this.draftKey).catch(() => undefined);
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -117,6 +165,7 @@ export class QueryModel {
 
   setConn(conn: ConnInfo): void {
     this.set({ conn });
+    this.scheduleDraft();
   }
 
   /** 開啟 .sql 檔後：記住路徑與原始內容。 */
@@ -128,12 +177,19 @@ export class QueryModel {
   /** 設定「未變更」的基準內容（編輯器以 \n 換行，CRLF 先統一）。 */
   baseline(text: string): void {
     this.savedText = text.replace(/\r\n?/g, "\n");
+    this.baselineSet = true;
+  }
+
+  /** 查詢視窗掛載時：尚未指定基準（開檔、還原）才以初始內容為基準。 */
+  initBaseline(text: string): void {
+    if (!this.baselineSet) this.baseline(text);
   }
 
   /** 編輯器內容變更時呼叫，更新未存檔標記。 */
   textChanged(text: string): void {
     const dirty = text !== this.savedText;
     if (dirty !== this.snap.dirty) this.set({ dirty });
+    this.scheduleDraft();
   }
 
   /**
@@ -158,6 +214,7 @@ export class QueryModel {
     await AppService.WriteTextFile(path, text);
     this.baseline(text);
     this.set({ filePath: path, dirty: false });
+    this.scheduleDraft();
     return true;
   }
 
@@ -309,6 +366,7 @@ export class QueryModel {
     // 指令碼中的 USE 會切換目前資料庫（同 SSMS：可用的資料庫下拉跟著變）
     const conn = ev.database && this.snap.conn && ev.database !== this.snap.conn.database ? { ...this.snap.conn, database: ev.database } : this.snap.conn;
     this.set({ status, elapsedNs: ev.elapsed, rowCount: ev.rowCount, tab, conn });
+    if (conn !== this.snap.conn) this.scheduleDraft();
   }
 }
 

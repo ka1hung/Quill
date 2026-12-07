@@ -72,6 +72,44 @@ func (s *ConnectionService) Connect(ctx context.Context, windowID string, c stor
 	return info, nil
 }
 
+// Reconnect 還原查詢視窗時重新連線：SQLite 直接開檔；MSSQL 找相同伺服器＋登入的已存連線，
+// 用已記住的密碼（或 Windows 驗證）連線，再切到原本的資料庫。沒有可用的密碼時回傳錯誤，查詢視窗保持未連線。
+func (s *ConnectionService) Reconnect(ctx context.Context, windowID, driverName, server, user, database string, readOnly bool) (ConnInfo, error) {
+	c, ok, err := s.store.FindConnectionFor(ctx, driverName, server, user)
+	if err != nil {
+		return ConnInfo{}, driver.AsUserError(err)
+	}
+	var info ConnInfo
+	switch {
+	case ok:
+		password := ""
+		if c.RememberPassword {
+			if pw, found, err := secret.Get(ctx, c.ID); err == nil && found {
+				password = pw
+			}
+		}
+		if c.Auth == driver.AuthSQL && password == "" {
+			return ConnInfo{}, driver.NewError(driver.CodeLoginFailed, "沒有記住這個連線的密碼，請重新連線。", "", nil)
+		}
+		cfg := c.Config(password)
+		cfg.ReadOnly = cfg.ReadOnly || readOnly
+		info, err = s.query.connect(ctx, windowID, cfg, c.Color)
+	case driverName == "sqlite":
+		info, err = s.query.OpenFile(ctx, windowID, server, readOnly)
+	default:
+		return ConnInfo{}, driver.NewError(driver.CodeLoginFailed, "找不到這個連線的設定，請重新連線。", "", nil)
+	}
+	if err != nil {
+		return ConnInfo{}, err
+	}
+	if database != "" && database != info.Database {
+		if i, err := s.query.UseDatabase(ctx, windowID, database); err == nil {
+			info = i
+		}
+	}
+	return info, nil
+}
+
 // Delete 從清單移除連線並刪除其密碼。
 func (s *ConnectionService) Delete(ctx context.Context, id string) error {
 	if err := s.store.DeleteConnection(ctx, id); err != nil {

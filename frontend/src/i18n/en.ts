@@ -127,6 +127,15 @@ const en: Messages = {
 
   "dialog.ok": "OK",
   "dialog.cancel": "Cancel",
+  "dialog.close": "Close",
+  "history.title": "Query History",
+  "history.search": "Search SQL, server or database…",
+  "history.open": "Open",
+  "history.rerun": "Run Again",
+  "history.clear": "Clear History",
+  "history.confirmClear": "Clear all query history?",
+  "history.empty": "No query history",
+  "cmd.view.history": "Query History",
   "dialog.yes": "Yes",
   "dialog.no": "No",
 

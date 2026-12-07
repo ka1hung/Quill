@@ -70,7 +70,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
   };
 
   useEffect(() => {
-    model.baseline(initialText ?? "");
+    model.initBaseline(initialText ?? "");
     model.textSource = () => editor.current?.getText() ?? "";
     return () => {
       model.textSource = undefined;
