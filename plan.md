@@ -72,6 +72,7 @@ type Session interface {
     Split(sql string) []Statement
     Execute(ctx context.Context, st Statement, sink ResultSink) error
     UseDatabase(ctx context.Context, name string) error
+    CurrentDatabase(ctx context.Context) (string, error)
     OpenTranCount(ctx context.Context) (int, error)
     ReadOnly() bool
     Close() error
@@ -92,7 +93,7 @@ type ResultSink interface {
 - [x] 用 Wails v3 的 React + TypeScript 範本建立專案（指令以當時 wails3 文件為準），加入 Tailwind
 - [x] 設定 `CGO_ENABLED=0`，確認 macOS 與 Windows 都能編譯
 - [x] GitHub Actions：push 時跑 `go test ./...` 與前端 lint／typecheck；打 `v*` tag 時產出 macOS Universal .app（包 .dmg）與 Windows .exe（可攜）＋ NSIS 安裝檔，上傳 Releases
-- [ ] 建立 `internal/driver` 介面與共用型別
+- [x] 建立 `internal/driver` 介面與共用型別
 - [ ] 建立 i18n 骨架（zh-TW 為預設，en 為次要），用語依 `DESIGN_CONSTITUTION.md` 用語表
 - [ ] 深淺色主題跟隨系統
 

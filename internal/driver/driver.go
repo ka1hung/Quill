@@ -1,0 +1,221 @@
+// Package driver 定義 Quill 與資料庫之間的共用介面與型別。
+//
+// 各資料庫的差異只能出現在 internal/driver/sqlite 與 internal/driver/mssql；
+// 上層服務只依賴本套件的介面，不得判斷 driver 名稱。
+package driver
+
+import (
+	"context"
+	"time"
+)
+
+// Driver 建立連線工作階段。實作需在 init 時呼叫 Register。
+type Driver interface {
+	Name() string // "sqlite" | "mssql"
+	Open(ctx context.Context, cfg ConnConfig) (Session, error)
+}
+
+// Session 是一條已開啟的連線。每個查詢視窗擁有自己的 Session。
+type Session interface {
+	ListObjects(ctx context.Context, parent ObjectRef) ([]Object, error)
+	Describe(ctx context.Context, obj ObjectRef) (*TableInfo, error)
+	// Split 依該資料庫的規則把指令碼切成語句（MSSQL：GO 分批；SQLite：分號）。
+	Split(sql string) []Statement
+	// Execute 執行一個語句，結果透過 sink 串流回傳。ctx 取消時必須盡快中止。
+	Execute(ctx context.Context, st Statement, sink ResultSink) error
+	UseDatabase(ctx context.Context, name string) error
+	CurrentDatabase(ctx context.Context) (string, error)
+	OpenTranCount(ctx context.Context) (int, error)
+	ReadOnly() bool
+	Close() error
+}
+
+// ResultSink 接收執行結果。同一個 Execute 內可能有多個結果集。
+type ResultSink interface {
+	BeginResultSet(cols []Column)
+	// Rows 接收一批資料列；batch 在呼叫返回後不得再被 sink 以外的人修改。
+	Rows(batch [][]any)
+	// Message 接收 PRINT、(N 個資料列受到影響)、警告、錯誤＋行號。
+	Message(m Message)
+	EndResultSet(rowCount int64)
+}
+
+// AuthMethod 是 MSSQL 的驗證方式。
+type AuthMethod string
+
+const (
+	AuthSQL     AuthMethod = "sql"     // SQL Server 驗證
+	AuthWindows AuthMethod = "windows" // Windows 驗證（Windows 用目前身分；Mac 用 網域\帳號＋密碼）
+)
+
+// EncryptMode 對應 SSMS「加密」選項。
+type EncryptMode string
+
+const (
+	EncryptOptional  EncryptMode = "optional"
+	EncryptMandatory EncryptMode = "mandatory"
+	EncryptStrict    EncryptMode = "strict"
+)
+
+// ConnConfig 是開啟連線所需的設定。
+//
+// Password 只在記憶體中傳遞（來源為 internal/secret 或使用者當場輸入），
+// 不得序列化寫入本機 SQLite、log 或匯出檔，因此不加 json 標籤。
+type ConnConfig struct {
+	Driver string `json:"driver"` // "sqlite" | "mssql"
+
+	// SQLite
+	FilePath string `json:"filePath,omitempty"`
+
+	// MSSQL
+	Server                 string        `json:"server,omitempty"` // host、host,port、host\INSTANCE
+	Auth                   AuthMethod    `json:"auth,omitempty"`
+	User                   string        `json:"user,omitempty"`
+	Password               string        `json:"-"`
+	Database               string        `json:"database,omitempty"` // 連接到資料庫；空白＝預設
+	Encrypt                EncryptMode   `json:"encrypt,omitempty"`
+	TrustServerCertificate bool          `json:"trustServerCertificate,omitempty"`
+	ConnectTimeout         time.Duration `json:"connectTimeout,omitempty"`
+	AppName                string        `json:"appName,omitempty"`
+
+	// 共用
+	ReadOnly bool `json:"readOnly,omitempty"`
+	// BusyTimeout 是 SQLite 的 busy_timeout；0 表示使用 driver 預設值。
+	BusyTimeout time.Duration `json:"busyTimeout,omitempty"`
+}
+
+// Statement 是切句後的一段可執行 SQL。
+type Statement struct {
+	Text string `json:"text"`
+	// Repeat 是執行次數（MSSQL 的 `GO 5`）；0 或 1 都表示執行一次。
+	Repeat int `json:"repeat,omitempty"`
+	// StartLine 是 Text 在原始指令碼中的起始行（從 1 起算），用來把錯誤行號換算回編輯器行號。
+	StartLine int `json:"startLine"`
+	// Start、End 是 Text 在原始指令碼中的位元組位移 [Start, End)。
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
+// Column 描述結果集的一個欄位。
+type Column struct {
+	Name     string `json:"name"`
+	DBType   string `json:"dbType"` // 資料庫回報的型別名稱，例如 NVARCHAR、DECIMAL
+	Nullable bool   `json:"nullable"`
+	Length   int64  `json:"length,omitempty"`
+	Prec     int64  `json:"precision,omitempty"`
+	Scale    int64  `json:"scale,omitempty"`
+}
+
+// MessageKind 區分訊息分頁中的訊息種類。
+type MessageKind string
+
+const (
+	MsgInfo         MessageKind = "info"         // PRINT、RAISERROR 低嚴重性
+	MsgRowsAffected MessageKind = "rowsAffected" // (N 個資料列受到影響)
+	MsgWarning      MessageKind = "warning"
+	MsgError        MessageKind = "error"
+)
+
+// Message 是訊息分頁中的一則訊息。
+type Message struct {
+	Kind MessageKind `json:"kind"`
+	Text string      `json:"text"`
+	// RowsAffected 僅在 Kind == MsgRowsAffected 時有意義。
+	RowsAffected int64 `json:"rowsAffected,omitempty"`
+	// Line 是錯誤在原始指令碼中的行號（已加上 Statement.StartLine 換算），0 表示未知。
+	Line     int           `json:"line,omitempty"`
+	Number   int32         `json:"number,omitempty"`   // MSSQL 錯誤號碼
+	Severity uint8         `json:"severity,omitempty"` // MSSQL 嚴重性
+	Elapsed  time.Duration `json:"elapsed,omitempty"`  // 語句耗時
+}
+
+// ObjectKind 是物件總管節點的種類。
+type ObjectKind string
+
+const (
+	KindServer     ObjectKind = "server"
+	KindDatabase   ObjectKind = "database"
+	KindFolder     ObjectKind = "folder" // 資料表、檢視、可程式性、資料行、索引鍵……等資料夾
+	KindTable      ObjectKind = "table"
+	KindView       ObjectKind = "view"
+	KindColumn     ObjectKind = "column"
+	KindKey        ObjectKind = "key"
+	KindConstraint ObjectKind = "constraint"
+	KindTrigger    ObjectKind = "trigger"
+	KindIndex      ObjectKind = "index"
+	KindProcedure  ObjectKind = "procedure"
+	KindFunction   ObjectKind = "function"
+)
+
+// FolderKind 標示資料夾節點的內容。
+type FolderKind string
+
+const (
+	FolderDatabases       FolderKind = "databases"
+	FolderTables          FolderKind = "tables"
+	FolderViews           FolderKind = "views"
+	FolderProgrammability FolderKind = "programmability"
+	FolderProcedures      FolderKind = "procedures"
+	FolderFunctions       FolderKind = "functions"
+	FolderColumns         FolderKind = "columns"
+	FolderKeys            FolderKind = "keys"
+	FolderConstraints     FolderKind = "constraints"
+	FolderTriggers        FolderKind = "triggers"
+	FolderIndexes         FolderKind = "indexes"
+)
+
+// ObjectRef 定位物件總管中的一個節點。根節點（伺服器）為零值。
+type ObjectRef struct {
+	Kind     ObjectKind `json:"kind,omitempty"`
+	Folder   FolderKind `json:"folder,omitempty"` // Kind == KindFolder 時使用
+	Database string     `json:"database,omitempty"`
+	Schema   string     `json:"schema,omitempty"`
+	// Table 是子物件（資料行、索引、觸發程序…）所屬的資料表或檢視。
+	Table string `json:"table,omitempty"`
+	Name  string `json:"name,omitempty"`
+}
+
+// Object 是物件總管中的一個節點。
+type Object struct {
+	Ref         ObjectRef `json:"ref"`
+	Label       string    `json:"label"` // 顯示文字，例如 `dbo.Orders`、`Id (PK, int, not null)`
+	HasChildren bool      `json:"hasChildren"`
+}
+
+// TableInfo 描述資料表或檢視的結構，供編輯前 200 列、指令碼產生與 IntelliSense 使用。
+type TableInfo struct {
+	Ref         ObjectRef    `json:"ref"`
+	Columns     []ColumnInfo `json:"columns"`
+	PrimaryKey  []string     `json:"primaryKey,omitempty"`
+	UniqueKeys  [][]string   `json:"uniqueKeys,omitempty"`
+	ForeignKeys []ForeignKey `json:"foreignKeys,omitempty"`
+	Indexes     []IndexInfo  `json:"indexes,omitempty"`
+	Triggers    []string     `json:"triggers,omitempty"`
+}
+
+// ColumnInfo 是資料表欄位的結構資訊。
+type ColumnInfo struct {
+	Name        string `json:"name"`
+	Type        string `json:"type"` // 完整型別，例如 nvarchar(50)、decimal(18,2)
+	Nullable    bool   `json:"nullable"`
+	Default     string `json:"default,omitempty"`
+	Identity    bool   `json:"identity,omitempty"`
+	Computed    bool   `json:"computed,omitempty"`
+	Description string `json:"description,omitempty"` // MSSQL MS_Description
+}
+
+// ForeignKey 是一個外鍵條件約束。
+type ForeignKey struct {
+	Name       string    `json:"name"`
+	Columns    []string  `json:"columns"`
+	RefTable   ObjectRef `json:"refTable"`
+	RefColumns []string  `json:"refColumns"`
+}
+
+// IndexInfo 是一個索引。
+type IndexInfo struct {
+	Name    string   `json:"name"`
+	Columns []string `json:"columns"`
+	Unique  bool     `json:"unique"`
+	Primary bool     `json:"primary"`
+}
