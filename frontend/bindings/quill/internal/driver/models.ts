@@ -134,9 +134,14 @@ export interface Message {
     "number"?: number;
 
     /**
-     * MSSQL 嚴重性
+     * MSSQL 嚴重性（層級）
      */
     "severity"?: number;
+
+    /**
+     * MSSQL 狀態
+     */
+    "state"?: number;
 
     /**
      * 語句耗時

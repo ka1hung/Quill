@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Message } from "../../bindings/quill/internal/driver/models";
+import { formatDuration } from "../grid/format";
 import { lookup, useI18n } from "../i18n";
 
 /** 訊息文字：Go 端帶 code 時以 i18n 顯示，否則使用 Text。 */
@@ -22,13 +23,24 @@ function MessageRow({ m, onGotoLine }: { m: Message; onGotoLine: (line: number) 
   const [open, setOpen] = useState(false);
   const isError = m.kind === "error";
   const color = isError ? "text-danger" : m.kind === "warning" ? "text-amber-600 dark:text-amber-400" : "text-fg";
+  // SQL Server 的錯誤與 RAISERROR 依 SSMS 格式先列「訊息 N，層級 N，狀態 N，行 N」，下一行才是內容
+  const header =
+    m.number && (isError || (m.severity ?? 0) > 10)
+      ? m.line
+        ? t("results.serverError", { number: m.number, severity: m.severity ?? 0, state: m.state ?? 0, line: m.line })
+        : t("results.serverErrorNoLine", { number: m.number, severity: m.severity ?? 0, state: m.state ?? 0 })
+      : null;
   return (
     <div
       className={`whitespace-pre-wrap py-0.5 ${color} ${m.line ? "cursor-pointer" : ""}`}
       onDoubleClick={() => m.line && onGotoLine(m.line)}
     >
-      {m.line ? <span className="mr-2 underline decoration-dotted">{t("results.line", { n: m.line })}</span> : null}
+      {header ? <div>{header}</div> : null}
+      {!header && m.line ? <span className="mr-2 underline decoration-dotted">{t("results.line", { n: m.line })}</span> : null}
       {text}
+      {m.kind === "rowsAffected" && m.elapsed ? (
+        <span className="ml-3 text-fg-muted">{t("results.elapsed", { t: formatDuration(m.elapsed) })}</span>
+      ) : null}
       {m.detail ? (
         <>
           {" "}

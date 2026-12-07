@@ -52,6 +52,13 @@ export function formatCell(v: CellValue | undefined, bytesLabel: (len: number) =
 }
 
 /** Go time.Duration（奈秒）格式化為 SSMS 狀態列的 00:00:00。 */
+/** 單句耗時：未滿 1 秒顯示毫秒，否則顯示秒（小數 3 位）。 */
+export function formatDuration(ns: number): string {
+  const ms = ns / 1e6;
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+  return `${(ms / 1000).toFixed(3)} s`;
+}
+
 export function formatElapsed(ns: number): string {
   const total = Math.floor(ns / 1e9);
   const h = Math.floor(total / 3600);

@@ -39,3 +39,11 @@ describe("helpers", () => {
     expect(formatElapsed(3_723_400_000_000)).toBe("01:02:03");
   });
 });
+
+describe("formatDuration", () => {
+  it("毫秒與秒", async () => {
+    const { formatDuration } = await import("./format");
+    expect(formatDuration(12_400_000)).toBe("12 ms");
+    expect(formatDuration(1_234_500_000)).toBe("1.234 s");
+  });
+});

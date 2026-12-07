@@ -60,6 +60,9 @@ const zhTW = {
   // 結果窗格
   "results.bytes": "({n} 位元組)",
   "results.line": "第 {n} 行",
+  "results.serverError": "訊息 {number}，層級 {severity}，狀態 {state}，行 {line}",
+  "results.serverErrorNoLine": "訊息 {number}，層級 {severity}，狀態 {state}",
+  "results.elapsed": "耗時 {t}",
   "results.showDetails": "詳細資料",
   "results.hideDetails": "隱藏詳細資料",
   "results.noColumnName": "沒有資料行名稱",

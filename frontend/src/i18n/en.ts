@@ -58,6 +58,9 @@ const en: Messages = {
 
   "results.bytes": "({n} bytes)",
   "results.line": "Line {n}",
+  "results.serverError": "Msg {number}, Level {severity}, State {state}, Line {line}",
+  "results.serverErrorNoLine": "Msg {number}, Level {severity}, State {state}",
+  "results.elapsed": "{t}",
   "results.showDetails": "Details",
   "results.hideDetails": "Hide details",
   "results.noColumnName": "No column name",
