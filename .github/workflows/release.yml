@@ -63,12 +63,17 @@ jobs:
           "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: 建置 exe 與 NSIS 安裝檔
         run: wails3 task windows:package
+      - name: 安裝 WiX v5
+        run: dotnet tool install --global wix --version 5.0.2
+      - name: 建置 MSI
+        run: wails3 task windows:package:msi
       - name: 整理產物
         shell: bash
         run: |
           mkdir -p dist
           cp bin/Quill.exe "dist/Quill-${GITHUB_REF_NAME}-windows-x64-portable.exe"
           cp bin/Quill-amd64-installer.exe "dist/Quill-${GITHUB_REF_NAME}-windows-x64-setup.exe"
+          cp bin/Quill-amd64.msi "dist/Quill-${GITHUB_REF_NAME}-windows-x64.msi"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -86,3 +91,15 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+          body: |
+            ## 下載
+            - **Windows 免安裝版**：`*-windows-x64-portable.exe`，單一執行檔，直接執行（Windows 10/11 內建 WebView2）
+            - **Windows 安裝檔**：`*-windows-x64.msi`（適合公司派送）或 `*-windows-x64-setup.exe`
+            - **macOS**：`*-macos-universal.dmg`（Apple Silicon 與 Intel 通用，macOS 12 以上）
+
+            ### macOS 第一次開啟
+            程式尚未經 Apple 公證，第一次開啟會被擋。把 Quill 拖到「應用程式」後，在終端機執行：
+            ```
+            xattr -dr com.apple.quarantine /Applications/Quill.app
+            ```
+            或到「系統設定 › 隱私權與安全性」按「強制打開」。
