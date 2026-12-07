@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"quill/internal/driver"
 	"quill/internal/secret"
 	"quill/internal/store"
 )
@@ -66,5 +67,45 @@ func TestConnectionService(t *testing.T) {
 	}
 	if list, _ := cs.List(ctx); len(list) != 0 {
 		t.Errorf("failed connect saved: %+v", list)
+	}
+}
+
+func TestDefaultQueryOptions(t *testing.T) {
+	secret.UseMemoryBackend()
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(dir, "quill.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	q := NewQueryService(newRecorder())
+	defer q.ServiceShutdown()
+	cs := NewConnectionService(st, q)
+	dbPath := filepath.Join(dir, "data.db")
+	os.WriteFile(dbPath, nil, 0o644)
+	c := store.Connection{Driver: "sqlite", FilePath: dbPath}
+	if _, err := cs.Connect(ctx, "w1", c, ""); err != nil {
+		t.Fatal(err)
+	}
+	want := driver.QueryOptions{NoCount: true, ExecTimeoutSec: 30, LockTimeoutMs: 2000}
+	if err := cs.SaveDefaultQueryOptions(ctx, "w1", want, false); err != nil {
+		t.Fatal(err)
+	}
+	// 之後連到同一個連線的查詢視窗自動套用
+	if _, err := cs.Connect(ctx, "w2", c, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := q.QueryOptions("w2"); got != want {
+		t.Fatalf("w2 options %+v", got)
+	}
+	if err := cs.SaveDefaultQueryOptions(ctx, "w1", want, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Duplicate(ctx, "w1", "w3"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := q.QueryOptions("w3"); got != driver.DefaultQueryOptions() {
+		t.Fatalf("w3 options %+v", got)
 	}
 }

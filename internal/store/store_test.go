@@ -24,6 +24,7 @@ func TestConnections(t *testing.T) {
 	}
 	time.Sleep(2 * time.Millisecond)
 	b, _ := s.SaveConnection(ctx, Connection{Driver: "sqlite", FilePath: "/tmp/x.db"})
+	time.Sleep(2 * time.Millisecond) // 最近使用時間要分得出先後
 	// 同伺服器＋驗證＋登入（大小寫不同）沿用同一筆
 	a2, _ := s.SaveConnection(ctx, Connection{Driver: "mssql", Server: `DB01\sqlexpress`, Auth: driver.AuthSQL, User: "SA", Database: "Sales"})
 	if a2.ID != a.ID {
@@ -108,5 +109,41 @@ func TestHistoryAndDrafts(t *testing.T) {
 	}
 	if _, ok, _ := s.FindConnectionFor(ctx, "mssql", "other", "sa"); ok {
 		t.Fatal("should not find")
+	}
+}
+
+func TestQueryOptionsDefault(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "quill.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	c, err := s.SaveConnection(ctx, Connection{Driver: "mssql", Server: "srv", Auth: driver.AuthSQL, User: "u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, ok, err := s.QueryOptions(ctx, c.ID); err != nil || ok || o.LockTimeoutMs != -1 {
+		t.Fatalf("default %+v %v %v", o, ok, err)
+	}
+	want := driver.QueryOptions{NoCount: true, ExecTimeoutSec: 30, LockTimeoutMs: 5000, IsolationLevel: "SNAPSHOT"}
+	if err := s.SetQueryOptions(ctx, c.ID, &want); err != nil {
+		t.Fatal(err)
+	}
+	if o, ok, err := s.QueryOptions(ctx, c.ID); err != nil || !ok || o != want {
+		t.Fatalf("saved %+v %v %v", o, ok, err)
+	}
+	// 重新儲存連線（例如再連一次）不會清掉預設查詢選項
+	if _, err := s.SaveConnection(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.QueryOptions(ctx, c.ID); !ok {
+		t.Fatal("options lost after SaveConnection")
+	}
+	if err := s.SetQueryOptions(ctx, c.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.QueryOptions(ctx, "missing"); ok {
+		t.Fatal("missing conn")
 	}
 }

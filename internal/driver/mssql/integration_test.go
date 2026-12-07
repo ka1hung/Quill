@@ -10,6 +10,7 @@ package mssql
 
 import (
 	"context"
+	"fmt"
 	"errors"
 	"os"
 	"strings"
@@ -348,5 +349,30 @@ INSERT dbo.det VALUES (1), (2), (3)
 		if o.Ref.Database == "QuillTest" && (o.Created == "" || o.Rows != nil) {
 			t.Fatalf("db %+v", o)
 		}
+	}
+}
+
+func TestIntegrationApplyOptions(t *testing.T) {
+	s := open(t, testConfig(t))
+	ctx := context.Background()
+	if err := s.ApplyOptions(ctx, driver.QueryOptions{NoCount: true, RowCount: 2, IsolationLevel: "SERIALIZABLE", LockTimeoutMs: 1500}); err != nil {
+		t.Fatal(err)
+	}
+	// 1 = NOCOUNT 之外的檢查：sys.dm_exec_sessions 記錄隔離等級與鎖定逾時；@@OPTIONS 512 = NOCOUNT
+	k := run(t, s, `SELECT transaction_isolation_level, lock_timeout, @@OPTIONS & 512 FROM sys.dm_exec_sessions WHERE session_id = @@SPID
+SELECT name FROM sys.objects`)
+	row := k.rows[0][0]
+	if fmt.Sprint(row[0]) != "4" || fmt.Sprint(row[1]) != "1500" || fmt.Sprint(row[2]) != "512" {
+		t.Fatalf("session %v", row)
+	}
+	if len(k.rows[1]) != 2 {
+		t.Fatalf("ROWCOUNT 2 returned %d rows", len(k.rows[1]))
+	}
+	if err := s.ApplyOptions(ctx, driver.DefaultQueryOptions()); err != nil {
+		t.Fatal(err)
+	}
+	k = run(t, s, `SELECT transaction_isolation_level, lock_timeout FROM sys.dm_exec_sessions WHERE session_id = @@SPID`)
+	if row := k.rows[0][0]; fmt.Sprint(row[0]) != "2" || fmt.Sprint(row[1]) != "-1" {
+		t.Fatalf("reset %v", row)
 	}
 }

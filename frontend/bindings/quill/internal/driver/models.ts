@@ -374,6 +374,46 @@ export interface Parameter {
 }
 
 /**
+ * QueryOptions 是查詢視窗的「查詢選項」（照 SSMS：查詢 › 查詢選項 › 執行）。
+ */
+export interface QueryOptions {
+    /**
+     * ExecTimeoutSec 是執行逾時（秒），0＝不限（SSMS 預設）。由服務層以 context 期限實作。
+     */
+    "execTimeoutSec": number;
+
+    /**
+     * RowCount 是 SET ROWCOUNT，0＝傳回全部資料列。
+     */
+    "rowCount": number;
+
+    /**
+     * SET NOCOUNT：不顯示「(N 個資料列受到影響)」
+     */
+    "noCount": boolean;
+
+    /**
+     * IsolationLevel 是 SET TRANSACTION ISOLATION LEVEL，空白＝READ COMMITTED（預設）。
+     */
+    "isolationLevel": string;
+
+    /**
+     * LockTimeoutMs 是 SET LOCK_TIMEOUT（SQLite 為 busy_timeout），-1＝無限等待（預設）。
+     */
+    "lockTimeoutMs": number;
+
+    /**
+     * SET STATISTICS TIME
+     */
+    "statisticsTime": boolean;
+
+    /**
+     * SET STATISTICS IO
+     */
+    "statisticsIO": boolean;
+}
+
+/**
  * RowEdit 是「編輯前 200 個資料列」的一筆變更。值為 nil 表示 NULL。
  */
 export interface RowEdit {

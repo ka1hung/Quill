@@ -88,6 +88,8 @@ var migrations = []string{
 		name TEXT NOT NULL DEFAULT '',
 		group_name TEXT NOT NULL DEFAULT ''
 	)`,
+	// 查詢選項存為連線預設（JSON；空字串＝使用 SSMS 預設）
+	`ALTER TABLE connections ADD COLUMN query_options TEXT NOT NULL DEFAULT ''`,
 }
 
 // Open 開啟（必要時建立）本機設定資料庫。

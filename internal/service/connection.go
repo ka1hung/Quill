@@ -23,7 +23,55 @@ type ConnectionService struct {
 
 // NewConnectionService 建立服務。
 func NewConnectionService(st *store.Store, q *QueryService) *ConnectionService {
-	return &ConnectionService{store: st, query: q}
+	s := &ConnectionService{store: st, query: q}
+	q.defaultOptions = s.defaultOptions
+	return s
+}
+
+// savedFor 找出連線設定對應的已儲存連線（伺服器或檔案＋登入）。
+func (s *ConnectionService) savedFor(ctx context.Context, cfg driver.ConnConfig) (store.Connection, bool) {
+	server := cfg.Server
+	if server == "" {
+		server = cfg.FilePath
+	}
+	c, ok, err := s.store.FindConnectionFor(ctx, cfg.Driver, server, cfg.User)
+	return c, ok && err == nil
+}
+
+func (s *ConnectionService) defaultOptions(ctx context.Context, cfg driver.ConnConfig) (driver.QueryOptions, bool) {
+	c, ok := s.savedFor(ctx, cfg)
+	if !ok {
+		return driver.QueryOptions{}, false
+	}
+	o, ok, err := s.store.QueryOptions(ctx, c.ID)
+	return o, ok && err == nil
+}
+
+// SaveDefaultQueryOptions 把查詢選項存為這個查詢視窗所用連線的預設值（之後連到這個連線時自動套用）；
+// reset 為 true 時清除，回到預設值。
+func (s *ConnectionService) SaveDefaultQueryOptions(ctx context.Context, windowID string, o driver.QueryOptions, reset bool) error {
+	if err := o.Validate(); err != nil {
+		return err
+	}
+	w, err := s.query.window(windowID)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	cfg := w.cfg
+	w.mu.Unlock()
+	c, ok := s.savedFor(ctx, cfg)
+	if !ok {
+		return driver.NewError(driver.CodeQuery, "這個連線不在已儲存的連線清單中，無法存為預設值。", "請從「連接到伺服器」重新連線一次，連線會加入清單。", nil)
+	}
+	var p *driver.QueryOptions
+	if !reset {
+		p = &o
+	}
+	if err := s.store.SetQueryOptions(ctx, c.ID, p); err != nil {
+		return driver.AsUserError(err)
+	}
+	return nil
 }
 
 // List 回傳已儲存的連線，最近使用的在前。

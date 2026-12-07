@@ -218,3 +218,38 @@ func TestClientStats(t *testing.T) {
 		t.Fatalf("times %+v", st)
 	}
 }
+
+func TestQueryOptionsTimeoutAndNoCount(t *testing.T) {
+	s, rec := setup(t)
+	ctx := context.Background()
+	if o, err := s.QueryOptions("w1"); err != nil || o.LockTimeoutMs != -1 {
+		t.Fatalf("default %+v %v", o, err)
+	}
+	if err := s.SetQueryOptions(ctx, "w1", driver.QueryOptions{IsolationLevel: "DROP TABLE x"}); err == nil {
+		t.Fatal("invalid isolation accepted")
+	}
+	if err := s.SetQueryOptions(ctx, "w1", driver.QueryOptions{NoCount: true, ExecTimeoutSec: 1, LockTimeoutMs: -1}); err != nil {
+		t.Fatal(err)
+	}
+	_, done := runSQL(t, s, rec, "CREATE TABLE t(a); INSERT INTO t VALUES (1);", 1)
+	for _, m := range rec.messages() {
+		if m.Kind == driver.MsgRowsAffected {
+			t.Fatalf("NOCOUNT 仍回報影響列數: %+v", m)
+		}
+	}
+	if done.HasErrors {
+		t.Fatalf("done %+v", done)
+	}
+	// 跑超過 1 秒的查詢：逾時中止
+	_, done = runSQL(t, s, rec, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c;", 1)
+	if !done.Canceled {
+		t.Fatalf("expected timeout, got %+v", done)
+	}
+	found := false
+	for _, m := range rec.messages() {
+		found = found || m.Code == "execTimeout"
+	}
+	if !found {
+		t.Fatal("no execTimeout message")
+	}
+}

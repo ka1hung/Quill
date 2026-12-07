@@ -6,6 +6,7 @@ import (
 	sqldriver "database/sql/driver"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -307,4 +308,34 @@ func (s *Session) EndTransactions(ctx context.Context, commit bool) error {
 // 識別碼無法參數化；值一律使用參數。
 func QuoteIdent(s string) string {
 	return "[" + strings.ReplaceAll(s, "]", "]]") + "]"
+}
+
+// ApplyOptions 以 SET 指令套用查詢選項。數值已由 Validate 檢查範圍、隔離等級只允許清單內的關鍵字；
+// SET LOCK_TIMEOUT 不接受變數，且以參數執行（sp_executesql）時 SET 在批次結束後就會還原，所以這裡組成常值批次。
+func (s *Session) ApplyOptions(ctx context.Context, o driver.QueryOptions) error {
+	if err := o.Validate(); err != nil {
+		return err
+	}
+	onOff := func(b bool) string {
+		if b {
+			return "ON"
+		}
+		return "OFF"
+	}
+	iso := o.IsolationLevel
+	if iso == "" {
+		iso = "READ COMMITTED"
+	}
+	batch := "SET NOCOUNT " + onOff(o.NoCount) +
+		"; SET ROWCOUNT " + strconv.Itoa(o.RowCount) +
+		"; SET TRANSACTION ISOLATION LEVEL " + iso +
+		"; SET LOCK_TIMEOUT " + strconv.Itoa(o.LockTimeoutMs) +
+		"; SET STATISTICS TIME " + onOff(o.StatisticsTime) +
+		"; SET STATISTICS IO " + onOff(o.StatisticsIO)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.conn.ExecContext(ctx, batch); err != nil {
+		return s.execErr(ctx, err, driver.Statement{StartLine: 1})
+	}
+	return nil
 }

@@ -21,6 +21,7 @@ import { getSetting } from "../app/settings";
 import { ConfirmDialog } from "../app/ConfirmDialog";
 import type { WriteWarning } from "../../bindings/quill/internal/service";
 import { TemplateParamsDialog } from "../templates/TemplateParamsDialog";
+import { QueryOptionsDialog } from "./QueryOptionsDialog";
 import {
   applyTemplateParams,
   parseTemplateParams,
@@ -98,6 +99,8 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
     }>();
     /** 指定範本參數的值（Ctrl+Shift+M）。 */
     const [templateParams, setTemplateParams] = useState<TemplateParam[]>();
+    /** 查詢選項對話框。 */
+    const [showOptions, setShowOptions] = useState(false);
     const guarded = async (text: string, baseLine: number) => {
       const run = () =>
         void model.execute(text, baseLine, undefined, t("toolbar.saveResults"));
@@ -210,6 +213,11 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
           if (sys) runSystem(sys.text, sys.args);
         },
         "file.saveAs": () => save(true),
+        "query.options": () => {
+          if (!model.getSnapshot().conn)
+            onNeedConnect?.(() => setShowOptions(true));
+          else setShowOptions(true);
+        },
         "editor.templateParams": () =>
           setTemplateParams(
             parseTemplateParams(editor.current?.getText() ?? ""),
@@ -300,6 +308,17 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
             }}
             onNo={() => setConfirmWrites(undefined)}
             defaultNo
+          />
+        ) : null}
+        {showOptions && conn ? (
+          <QueryOptionsDialog
+            windowId={model.id}
+            mssql={conn.driver === "mssql"}
+            onClose={() => {
+              setShowOptions(false);
+              editor.current?.focus();
+            }}
+            onError={(e) => onError?.(e)}
           />
         ) : null}
         {templateParams ? (

@@ -12,6 +12,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as driver$0 from "../driver/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as store$0 from "../store/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -46,4 +49,12 @@ export function List(): $CancellablePromise<$models.SavedConnection[] | null> {
  */
 export function Reconnect(windowID: string, driverName: string, server: string, user: string, database: string, readOnly: boolean): $CancellablePromise<$models.ConnInfo> {
     return $Call.ByID(92309848, windowID, driverName, server, user, database, readOnly);
+}
+
+/**
+ * SaveDefaultQueryOptions 把查詢選項存為這個查詢視窗所用連線的預設值（之後連到這個連線時自動套用）；
+ * reset 為 true 時清除，回到預設值。
+ */
+export function SaveDefaultQueryOptions(windowID: string, o: driver$0.QueryOptions, reset: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3683231649, windowID, o, reset);
 }

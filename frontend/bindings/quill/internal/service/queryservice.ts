@@ -149,6 +149,13 @@ export function OpenFile(windowID: string, path: string, readOnly: boolean): $Ca
 }
 
 /**
+ * QueryOptions 回傳查詢視窗目前的查詢選項。
+ */
+export function QueryOptions(windowID: string): $CancellablePromise<driver$0.QueryOptions> {
+    return $Call.ByID(3534400381, windowID);
+}
+
+/**
  * Run 執行 SQL，可指定結果輸出到方格、文字或檔案。
  */
 export function Run(windowID: string, sqlText: string, baseLine: number, opt: $models.RunOptions): $CancellablePromise<string> {
@@ -168,6 +175,13 @@ export function SaveResults(windowID: string, runID: string, index: number, path
  */
 export function SetMaxRows(n: number): $CancellablePromise<void> {
     return $Call.ByID(2330800772, n);
+}
+
+/**
+ * SetQueryOptions 在查詢視窗的連線上套用查詢選項（「查詢選項」對話框按確定）。
+ */
+export function SetQueryOptions(windowID: string, o: driver$0.QueryOptions): $CancellablePromise<void> {
+    return $Call.ByID(3844713215, windowID, o);
 }
 
 /**

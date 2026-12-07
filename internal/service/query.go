@@ -4,6 +4,7 @@ package service
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/user"
@@ -203,13 +204,16 @@ type QueryService struct {
 	onConnected func(cfg driver.ConnConfig, color string)
 	// onRun 在每次執行結束後呼叫（查詢歷史）。
 	onRun func(RunRecord)
+	// defaultOptions 回傳連線存好的預設查詢選項（ConnectionService 提供）；沒有時 ok 為 false。
+	defaultOptions func(ctx context.Context, cfg driver.ConnConfig) (driver.QueryOptions, bool)
 }
 
 type window struct {
 	id   string
 	sess driver.Session
 	info ConnInfo
-	cfg  driver.ConnConfig // 新增查詢時沿用；密碼只在記憶體中
+	cfg  driver.ConnConfig   // 新增查詢時沿用；密碼只在記憶體中
+	opts driver.QueryOptions // 查詢選項（連線時套用連線預設）
 
 	mu     sync.Mutex
 	cancel context.CancelFunc // 執行中才有值
@@ -271,9 +275,18 @@ func (s *QueryService) connect(ctx context.Context, windowID string, cfg driver.
 		info.Server = cfg.FilePath
 	}
 
+	opts := driver.DefaultQueryOptions()
+	if s.defaultOptions != nil {
+		if o, ok := s.defaultOptions(ctx, cfg); ok {
+			if err := sess.ApplyOptions(ctx, o); err == nil {
+				opts = o
+			}
+		}
+	}
+
 	s.mu.Lock()
 	old := s.windows[windowID]
-	s.windows[windowID] = &window{id: windowID, sess: sess, info: info, cfg: cfg}
+	s.windows[windowID] = &window{id: windowID, sess: sess, info: info, cfg: cfg, opts: opts}
 	s.mu.Unlock()
 	if old != nil {
 		old.close()
@@ -403,6 +416,11 @@ func (s *QueryService) Run(windowID, sqlText string, baseLine int, opt RunOption
 		return "", driver.NewError(driver.CodeQuery, "查詢正在執行中。", "請等待目前的查詢完成，或先取消執行查詢。", nil)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	if sec := w.opts.ExecTimeoutSec; sec > 0 {
+		// 查詢選項「執行逾時」：期限到了就像取消一樣中止，訊息改為逾時
+		cancel()
+		ctx, cancel = context.WithTimeout(context.Background(), time.Duration(sec)*time.Second)
+	}
 	r := &run{id: strconv.FormatInt(s.seq.Add(1), 10)}
 	w.cancel = cancel
 	w.run = r // 釋放上一次的結果
@@ -410,6 +428,38 @@ func (s *QueryService) Run(windowID, sqlText string, baseLine int, opt RunOption
 
 	go s.execute(ctx, w, r, sqlText, baseLine, opt, file)
 	return r.id, nil
+}
+
+// QueryOptions 回傳查詢視窗目前的查詢選項。
+func (s *QueryService) QueryOptions(windowID string) (driver.QueryOptions, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return driver.QueryOptions{}, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.opts, nil
+}
+
+// SetQueryOptions 在查詢視窗的連線上套用查詢選項（「查詢選項」對話框按確定）。
+func (s *QueryService) SetQueryOptions(ctx context.Context, windowID string, o driver.QueryOptions) error {
+	w, err := s.window(windowID)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	busy := w.cancel != nil
+	w.mu.Unlock()
+	if busy {
+		return driver.NewError(driver.CodeQuery, "查詢正在執行中。", "請等待目前的查詢完成，或先取消執行查詢。", nil)
+	}
+	if err := w.sess.ApplyOptions(ctx, o); err != nil {
+		return driver.AsUserError(err)
+	}
+	w.mu.Lock()
+	w.opts = o
+	w.mu.Unlock()
+	return nil
 }
 
 // Cancel 取消查詢視窗正在執行的查詢；沒有執行中的查詢時不做任何事。
@@ -726,7 +776,10 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 		}
 	}
 
-	if canceled {
+	if canceled && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		sec := strconv.Itoa(w.opts.ExecTimeoutSec)
+		sink.Message(driver.Message{Kind: driver.MsgError, Code: "execTimeout", Args: []string{sec}, Text: "已超過執行逾時 " + sec + " 秒，查詢已中止。"})
+	} else if canceled {
 		sink.Message(driver.Message{Kind: driver.MsgError, Code: "canceledByUser", Text: "使用者已取消查詢。"})
 	} else if sink.messages == 0 {
 		sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "commandsCompleted", Text: "命令已順利完成。"})

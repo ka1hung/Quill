@@ -5,6 +5,7 @@
   "settings.cursorStatement": { "win": [] },
   "settings.historySkipPassword": { "win": [] },
   "query.cancel": { "win": ["Alt+Pause"], "mac": ["Cmd+.", "Alt+Pause"] },
+  "query.options": { "win": [] },
   "query.clientStats": { "win": ["Shift+Alt+S"] },
   "query.resetClientStats": { "win": [] },
   "query.new": { "win": ["Ctrl+N"] },

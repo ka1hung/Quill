@@ -9,8 +9,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	msqlite "modernc.org/sqlite"
@@ -108,6 +110,8 @@ type Session struct {
 
 	mu      sync.Mutex
 	current string
+
+	noCount atomic.Bool // 查詢選項 SET NOCOUNT：不回報影響列數
 }
 
 func (s *Session) ReadOnly() bool { return s.readOnly }
@@ -179,7 +183,9 @@ func (s *Session) Execute(ctx context.Context, st driver.Statement, sink driver.
 		if splitter.IsDML(splitter.Verb(st.Text, splitter.SQLite)) {
 			var n int64
 			if err := s.conn.QueryRowContext(ctx, "SELECT changes()").Scan(&n); err == nil {
-				sink.Message(driver.Message{Kind: driver.MsgRowsAffected, RowsAffected: n, Elapsed: time.Since(start)})
+				if !s.noCount.Load() {
+					sink.Message(driver.Message{Kind: driver.MsgRowsAffected, RowsAffected: n, Elapsed: time.Since(start)})
+				}
 			}
 		}
 		return nil
@@ -224,7 +230,27 @@ func (s *Session) Execute(ctx context.Context, st driver.Statement, sink driver.
 	if err := rows.Err(); err != nil {
 		return s.stmtErr(ctx, err, st)
 	}
-	sink.Message(driver.Message{Kind: driver.MsgRowsAffected, RowsAffected: count, Elapsed: time.Since(start)})
+	if !s.noCount.Load() {
+		sink.Message(driver.Message{Kind: driver.MsgRowsAffected, RowsAffected: count, Elapsed: time.Since(start)})
+	}
+	return nil
+}
+
+// ApplyOptions 套用查詢選項中 SQLite 有對應的項目：NOCOUNT、鎖定逾時（busy_timeout）。
+// 其餘（ROWCOUNT、隔離等級、STATISTICS）SQLite 沒有對應，略過；介面上也不提供。
+func (s *Session) ApplyOptions(ctx context.Context, o driver.QueryOptions) error {
+	if err := o.Validate(); err != nil {
+		return err
+	}
+	s.noCount.Store(o.NoCount)
+	ms := o.LockTimeoutMs
+	if ms < 0 {
+		ms = 1<<31 - 1 // 無限等待
+	}
+	// PRAGMA 不接受參數；ms 是已檢查範圍的整數
+	if _, err := s.conn.ExecContext(ctx, "PRAGMA busy_timeout = "+strconv.Itoa(ms)); err != nil {
+		return wrapErr(err)
+	}
 	return nil
 }
 

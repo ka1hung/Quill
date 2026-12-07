@@ -50,6 +50,8 @@ type Session interface {
 	ApplyEdit(ctx context.Context, e RowEdit) (map[string]any, error)
 	// CountVerbs 估計指令碼中 SELECT／INSERT／UPDATE／DELETE 語句的數目（用戶端統計資料）。
 	CountVerbs(sql string) VerbCounts
+	// ApplyOptions 在執行連線上套用「查詢選項」（MSSQL 送 SET 指令；SQLite 只支援部分項目，其餘略過）。
+	ApplyOptions(ctx context.Context, o QueryOptions) error
 	// HasWrites 判斷語句是否會修改資料或結構（匯出時重新執行前檢查，避免重複寫入）。
 	HasWrites(sql string) bool
 	// QuoteIdent 以該資料庫的寫法引用識別碼（[x] 或 "x"）。
@@ -69,6 +71,50 @@ type VerbCounts struct {
 	Insert int `json:"insert"`
 	Update int `json:"update"`
 	Delete int `json:"delete"`
+}
+
+// QueryOptions 是查詢視窗的「查詢選項」（照 SSMS：查詢 › 查詢選項 › 執行）。
+type QueryOptions struct {
+	// ExecTimeoutSec 是執行逾時（秒），0＝不限（SSMS 預設）。由服務層以 context 期限實作。
+	ExecTimeoutSec int `json:"execTimeoutSec"`
+	// RowCount 是 SET ROWCOUNT，0＝傳回全部資料列。
+	RowCount int  `json:"rowCount"`
+	NoCount  bool `json:"noCount"` // SET NOCOUNT：不顯示「(N 個資料列受到影響)」
+	// IsolationLevel 是 SET TRANSACTION ISOLATION LEVEL，空白＝READ COMMITTED（預設）。
+	IsolationLevel string `json:"isolationLevel"`
+	// LockTimeoutMs 是 SET LOCK_TIMEOUT（SQLite 為 busy_timeout），-1＝無限等待（預設）。
+	LockTimeoutMs  int  `json:"lockTimeoutMs"`
+	StatisticsTime bool `json:"statisticsTime"` // SET STATISTICS TIME
+	StatisticsIO   bool `json:"statisticsIO"`   // SET STATISTICS IO
+}
+
+// DefaultQueryOptions 回傳 SSMS 的預設查詢選項。
+func DefaultQueryOptions() QueryOptions { return QueryOptions{LockTimeoutMs: -1} }
+
+// IsolationLevels 是可選的交易隔離等級（SET TRANSACTION ISOLATION LEVEL 的關鍵字）。
+var IsolationLevels = []string{"READ UNCOMMITTED", "READ COMMITTED", "REPEATABLE READ", "SNAPSHOT", "SERIALIZABLE"}
+
+// Validate 檢查數值範圍與隔離等級（只允許清單內的關鍵字，SET 語句才能安全組成）。
+func (o QueryOptions) Validate() error {
+	if o.ExecTimeoutSec < 0 || o.ExecTimeoutSec > 1<<20 {
+		return NewError(CodeQuery, "執行逾時必須是 0 以上的整數（0 表示不限）。", "", nil)
+	}
+	if o.RowCount < 0 || o.RowCount > 1<<31-1 {
+		return NewError(CodeQuery, "SET ROWCOUNT 必須是 0 以上的整數（0 表示全部）。", "", nil)
+	}
+	if o.LockTimeoutMs < -1 || o.LockTimeoutMs > 1<<31-1 {
+		return NewError(CodeQuery, "鎖定逾時必須是 -1（無限等待）或 0 以上的整數。", "", nil)
+	}
+	if o.IsolationLevel != "" {
+		ok := false
+		for _, l := range IsolationLevels {
+			ok = ok || l == o.IsolationLevel
+		}
+		if !ok {
+			return NewError(CodeQuery, "不支援的交易隔離等級。", "", nil)
+		}
+	}
+	return nil
 }
 
 // ScriptKind 是指令碼的種類。
