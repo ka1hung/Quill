@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="body" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#dfe7f3"/><stop offset="0.45" stop-color="#ffffff"/><stop offset="1" stop-color="#c9d5e8"/>
+    </linearGradient>
+    <linearGradient id="feather" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#ffd866"/><stop offset="1" stop-color="#e79a1c"/>
+    </linearGradient>
+    <clipPath id="cyl"><path d="M200 330 V700 A200 72 0 0 0 600 700 V330 Z"/></clipPath>
+    <clipPath id="vane"><path d="M0 700 C-22 560 -100 420 -95 260 C-90 120 -35 40 0 0 C45 60 105 170 100 320 C95 470 32 580 0 700 Z"/></clipPath>
+  </defs>
+  <!-- 資料庫圓柱 -->
+  <g>
+    <path d="M200 330 V700 A200 72 0 0 0 600 700 V330 Z" fill="url(#body)"/>
+    <path d="M180 453 A220 72 0 0 0 620 453 M180 576 A220 72 0 0 0 620 576" fill="none" stroke="#8fa6c8" stroke-width="16" clip-path="url(#cyl)"/>
+    <ellipse cx="400" cy="330" rx="200" ry="72" fill="#f4f8fd" stroke="#8fa6c8" stroke-width="16"/>
+  </g>
+  <!-- 羽毛筆 -->
+  <g transform="translate(655 515) rotate(35) translate(0 -400)">
+    <path d="M0 700 C-22 560 -100 420 -95 260 C-90 120 -35 40 0 0 C45 60 105 170 100 320 C95 470 32 580 0 700 Z"
+          fill="url(#feather)" stroke="#a8680c" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M-110 290 L-40 330 M-110 410 L-30 440 M115 270 L40 320" stroke="#a8680c" stroke-width="12" stroke-linecap="round" clip-path="url(#vane)"/>
+    <path d="M0 40 V690" stroke="#a8680c" stroke-width="12" stroke-linecap="round"/>
+    <path d="M-16 690 L0 780 L16 690 Z" fill="#2b3340" stroke="#2b3340" stroke-width="8" stroke-linejoin="round"/>
+  </g>
+</svg>
