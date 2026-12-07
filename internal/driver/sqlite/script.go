@@ -59,7 +59,7 @@ func (s *Session) Script(ctx context.Context, obj driver.ObjectRef, kind driver.
 		}
 		switch kind {
 		case driver.ScriptSelectTop:
-			return "SELECT " + strings.Join(cols, "\n      ,") + "\n  FROM " + name + "\n LIMIT 1000", nil
+			return "SELECT " + strings.Join(cols, "\n      ,") + "\n  FROM " + name + selectTopLimit, nil
 		case driver.ScriptEditTop:
 			return "SELECT " + strings.Join(cols, ", ") + " FROM " + name + " LIMIT 200", nil
 		case driver.ScriptSelect:
@@ -108,7 +108,25 @@ func editSQL(e driver.RowEdit, literal bool) (string, []any) {
 	return "UPDATE " + table + " SET " + set + " WHERE " + driver.WhereSQL(e, quoteIdent, param), args
 }
 
+const selectTopLimit = "\n LIMIT 1000"
+
 func (s *Session) QuoteIdent(name string) string { return quoteIdent(name) }
+
+// FilteredSelect 在「選取前 1000 個資料列」加上 WHERE／ORDER BY（方格篩選列）；LIMIT 留在最後。
+func (s *Session) FilteredSelect(ctx context.Context, obj driver.ObjectRef, where, orderBy string) (string, error) {
+	base, err := s.Script(ctx, obj, driver.ScriptSelectTop)
+	if err != nil {
+		return "", err
+	}
+	base = strings.TrimSuffix(base, selectTopLimit)
+	if where != "" {
+		base += "\n WHERE " + where
+	}
+	if orderBy != "" {
+		base += "\n ORDER BY " + orderBy
+	}
+	return base + selectTopLimit, nil
+}
 
 func (s *Session) Literal(v any) string { return literalSQL(v) }
 

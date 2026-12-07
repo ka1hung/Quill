@@ -222,8 +222,9 @@ function Shell() {
 
   /** 開新查詢視窗連到物件總管的伺服器與資料庫，可帶入文字並立即執行。 */
   const openFromExplorer = useCallback(
-    async (n: TreeNode, text = "", run?: { args?: ExecArgs }) => {
+    async (n: TreeNode, text = "", run?: { args?: ExecArgs; filter?: boolean }) => {
       const model = new QueryModel();
+      if (run?.filter) model.setFilterSource(n.ref, text);
       addTab({ model, initialText: text });
       try {
         model.setConn(await ExplorerService.OpenQuery(n.serverId, model.id, n.ref.database ?? ""));
@@ -281,7 +282,7 @@ function Shell() {
     },
     selectTop: (n) => {
       void ExplorerService.Script(n.serverId, n.ref, SK.ScriptSelectTop)
-        .then((text) => openFromExplorer(n, text, {}))
+        .then((text) => openFromExplorer(n, text, { filter: true }))
         .catch((e) => setError(toUserError(e)));
     },
     editTop: (n) => openEditTop(n),

@@ -217,6 +217,15 @@ CREATE OR ALTER PROCEDURE dbo.p_add @a int, @b int, @sum int OUTPUT AS BEGIN SET
 	if err != nil || !strings.Contains(top, "SELECT TOP (1000) [id]") || !strings.Contains(top, "FROM [QuillTest].[dbo].[e]") {
 		t.Errorf("select top = %q %v", top, err)
 	}
+	// 方格篩選列：LIKE 以 ! 跳脫、值走參數
+	fsql, err := s.FilteredSelect(ctx, tbl, "[name] LIKE @f1 ESCAPE '!' OR [n] > @f2", "[id] DESC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := &sink{}
+	if err := s.Execute(ctx, driver.Statement{Text: fsql, StartLine: 1, Args: map[string]any{"f1": "%乙%", "f2": "100"}}, fs); err != nil || len(fs.rows) != 1 || len(fs.rows[0]) != 1 {
+		t.Errorf("filtered select %q: %v %v", fsql, fs.rows, err)
+	}
 	create, err := s.Script(ctx, tbl, driver.ScriptCreate)
 	if err != nil || !strings.Contains(create, "CREATE TABLE [dbo].[e]") || !strings.Contains(create, "[nvarchar](20) NULL") {
 		t.Errorf("create = %q %v", create, err)

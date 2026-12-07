@@ -1,7 +1,8 @@
 import { Dialogs, Events } from "@wailsio/runtime";
 import { AppService, HistoryService, QueryService } from "../../bindings/quill/internal/service";
 import type { ConnInfo, DoneEvent, MessageEvent, ResultSetEvent, RowsEvent, TextEvent, TextLine } from "../../bindings/quill/internal/service";
-import type { Column, Message } from "../../bindings/quill/internal/driver/models";
+import type { Column, Message, ObjectRef } from "../../bindings/quill/internal/driver/models";
+import type { FilterCond, FilterSort } from "../../bindings/quill/internal/service/models";
 import { toUserError, type UserError } from "../app/errors";
 import { RowCache, type Row } from "./rowCache";
 
@@ -44,6 +45,10 @@ export interface QuerySnapshot {
   dirty: boolean;
   /** 連線上未認可的交易數（上次執行後）。 */
   tranCount: number;
+  /** 「選取前 1000 個資料列」開啟的視窗：結果上方顯示篩選列（編輯器內容改過就不再顯示）。 */
+  filterable: boolean;
+  /** 篩選列目前套用的條件與排序，以及產生的 SQL（可展開檢視）。 */
+  filter: { conds: FilterCond[]; sort: FilterSort[]; sql?: string };
 }
 
 /** 訊息分頁最多保留的訊息數（避免大量 PRINT 撐爆記憶體）。 */
@@ -68,7 +73,11 @@ export class QueryModel {
     textLines: 0,
     dirty: false,
     tranCount: 0,
+    filterable: false,
+    filter: { conds: [], sort: [] },
   };
+  /** 篩選列的來源物件與原始語句。 */
+  private source?: { ref: ObjectRef; text: string };
   private savedText = "";
   private baselineSet = false;
   /** 查詢視窗註冊的取得編輯器內容函式（存檔、自動保存用）。 */
@@ -177,6 +186,31 @@ export class QueryModel {
     this.set({ filePath: path, dirty: false });
   }
 
+  /** 「選取前 1000 個資料列」：記住來源物件，結果上方顯示篩選列。 */
+  setFilterSource(ref: ObjectRef, text: string): void {
+    this.source = { ref, text: text.replace(/\r\n?/g, "\n") };
+    this.set({ filterable: true, filter: { conds: [], sort: [] } });
+  }
+
+  /**
+   * 篩選列套用：由 Go 端改寫 WHERE／ORDER BY（值一律參數化），再執行；編輯器內容不變。
+   * 沒有條件也沒有排序時執行原始語句。
+   */
+  async applyFilter(conds: FilterCond[], sort: FilterSort[]): Promise<void> {
+    const src = this.source;
+    if (!src || this.snap.status === "running") return;
+    if (conds.length === 0 && sort.length === 0) {
+      await this.execute(src.text, 1, {}, "", true);
+      this.set({ filter: { conds, sort } });
+      return;
+    }
+    const q = await QueryService.FilterQuery(this.id, { object: src.ref, conds, sort });
+    await this.execute(q.sql, 1, (q.args ?? {}) as Record<string, string>, "", true);
+    // 展開檢視時一併列出參數值（只供閱讀；執行時值以參數傳入）
+    const params = Object.entries(q.args ?? {}).map(([k, v]) => `-- @${k} = ${String(v)}`);
+    this.set({ filter: { conds, sort, sql: [q.sql, ...params].join(String.fromCharCode(10)) } });
+  }
+
   /** 設定「未變更」的基準內容（編輯器以 \n 換行，CRLF 先統一）。 */
   baseline(text: string): void {
     this.savedText = text.replace(/\r\n?/g, "\n");
@@ -192,6 +226,10 @@ export class QueryModel {
   textChanged(text: string): void {
     const dirty = text !== this.savedText;
     if (dirty !== this.snap.dirty) this.set({ dirty });
+    if (this.source && text !== this.source.text) {
+      this.source = undefined;
+      this.set({ filterable: false, filter: { conds: [], sort: [] } });
+    }
     this.scheduleDraft();
   }
 
@@ -273,6 +311,7 @@ export class QueryModel {
       runOutput: output,
       textLines: 0,
       textCache: undefined,
+      filter: { conds: [], sort: [] },
     });
     try {
       const runId = await QueryService.Run(this.id, text, baseLine, { args, output, filePath });

@@ -79,6 +79,45 @@ export interface DoneEvent {
 }
 
 /**
+ * FilterCond 是一欄的篩選條件。值一律以參數傳入，不拼進 SQL。
+ */
+export interface FilterCond {
+    "column": string;
+    "op": string;
+    "value": string;
+
+    /**
+     * 介於的上限
+     */
+    "value2": string;
+}
+
+/**
+ * FilterQuery 是篩選列產生的語句與參數（前端可展開檢視 SQL，再以參數執行）。
+ */
+export interface FilterQuery {
+    "sql": string;
+    "args": { [_ in string]?: any } | null;
+}
+
+/**
+ * FilterRequest 描述「選取前 1000 個資料列」結果上方篩選列的狀態。
+ */
+export interface FilterRequest {
+    "object": driver$0.ObjectRef;
+    "conds": FilterCond[] | null;
+    "sort": FilterSort[] | null;
+}
+
+/**
+ * FilterSort 是排序欄位（點欄標題）。
+ */
+export interface FilterSort {
+    "column": string;
+    "desc": boolean;
+}
+
+/**
  * MessageEvent：訊息分頁的一則訊息。
  */
 export interface MessageEvent {

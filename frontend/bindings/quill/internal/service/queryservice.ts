@@ -112,6 +112,13 @@ export function FetchText(windowID: string, runID: string, offset: number, limit
 }
 
 /**
+ * FilterQuery 依篩選列的條件改寫「選取前 1000 個資料列」的 WHERE／ORDER BY。
+ */
+export function FilterQuery(windowID: string, req: $models.FilterRequest): $CancellablePromise<$models.FilterQuery> {
+    return $Call.ByID(3287530167, windowID, req);
+}
+
+/**
  * Info 回傳查詢視窗目前的連線資訊。
  */
 export function Info(windowID: string): $CancellablePromise<$models.ConnInfo> {

@@ -36,6 +36,9 @@ type Session interface {
 	EndTransactions(ctx context.Context, commit bool) error
 	// Script 產生物件的指令碼（物件總管右鍵「編寫…的指令碼為」、「選取前 1000 個資料列」等）。
 	Script(ctx context.Context, obj ObjectRef, kind ScriptKind) (string, error)
+	// FilteredSelect 產生「選取前 1000 個資料列」加上篩選與排序的語句（方格篩選列）。
+	// where／orderBy 由呼叫端以 QuoteIdent 與 @參數組成，不含值；空字串表示不加該子句。
+	FilteredSelect(ctx context.Context, obj ObjectRef, where, orderBy string) (string, error)
 	// Catalog 回傳資料庫內使用者物件與資料行，供 IntelliSense 使用（一次查完，前端快取）。
 	Catalog(ctx context.Context, database string) ([]CatalogObject, error)
 	// Parameters 回傳預存程序或函數的參數（「執行預存程序」對話框）。

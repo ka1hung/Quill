@@ -20,12 +20,16 @@ import { Clipboard, Dialogs } from "@wailsio/runtime";
 import { QueryService } from "../../bindings/quill/internal/service";
 import { ContextMenu, SEPARATOR, type MenuItem } from "../app/ContextMenu";
 import { useCommands, shortcutLabel } from "../keymap/keymap";
+import type { FilterSort } from "../../bindings/quill/internal/service/models";
 
 interface Props {
   meta: ResultSetMeta;
   windowId: string;
   runId?: string;
   onError?: (e: unknown) => void;
+  /** 篩選列的排序狀態（欄標題顯示 ▲▼）；onSort 有值時點欄標題切換排序。 */
+  sort?: FilterSort[];
+  onSort?: (column: string) => void;
 }
 
 const EMPTY_SELECTION: GridSelection = {
@@ -42,6 +46,11 @@ function toRanges(sel: CompactSelection): { from: number; to: number }[] {
     else out.push({ from: i, to: i + 1 });
   }
   return out;
+}
+
+function sortMark(sort: FilterSort[] | undefined, name: string): string {
+  const s = sort?.find((x) => x.column === name);
+  return s ? (s.desc ? " ▼" : " ▲") : "";
 }
 
 /** 依 Glide 的選取狀態算出要複製的列與欄（同 SSMS：選資料列＝整列；選欄＝整欄）。 */
@@ -83,7 +92,14 @@ function fit(w: number): number {
 }
 
 /** 結果方格：資料留在 Go 端，依可見範圍分頁取用（虛擬捲動）。 */
-export function ResultGrid({ meta, windowId, runId, onError }: Props) {
+export function ResultGrid({
+  meta,
+  windowId,
+  runId,
+  onError,
+  sort,
+  onSort,
+}: Props) {
   const { t } = useI18n();
   const scheme = useColorScheme();
   const p = palette(scheme);
@@ -99,11 +115,12 @@ export function ResultGrid({ meta, windowId, runId, onError }: Props) {
   const columns: GridColumn[] = useMemo(
     () =>
       meta.columns.map((c, i) => ({
-        title: c.name || `(${t("results.noColumnName")})`,
+        title:
+          (c.name || `(${t("results.noColumnName")})`) + sortMark(sort, c.name),
         id: String(i),
         width: widths[i] ?? autoWidths?.[i] ?? fit(textWidth(c.name, true)),
       })),
-    [meta.columns, widths, autoWidths, t],
+    [meta.columns, widths, autoWidths, t, sort],
   );
   const numeric = useMemo(
     () => meta.columns.map((c) => isNumericType(c.dbType)),
@@ -310,6 +327,10 @@ export function ResultGrid({ meta, windowId, runId, onError }: Props) {
         ref={ref}
         gridSelection={selection}
         onGridSelectionChange={setSelection}
+        onHeaderClicked={(col) => {
+          const name = meta.columns[col]?.name;
+          if (onSort && name) onSort(name);
+        }}
         onCellContextMenu={([col, row], ev) => {
           ev.preventDefault();
           // 右鍵點在選取範圍外：先選取該儲存格（同 SSMS）

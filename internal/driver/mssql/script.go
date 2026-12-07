@@ -287,6 +287,21 @@ func editSQL(e driver.RowEdit, literal bool) (string, []any) {
 
 func (s *Session) QuoteIdent(name string) string { return QuoteIdent(name) }
 
+// FilteredSelect 在「選取前 1000 個資料列」後加上 WHERE／ORDER BY（方格篩選列）。
+func (s *Session) FilteredSelect(ctx context.Context, obj driver.ObjectRef, where, orderBy string) (string, error) {
+	base, err := s.Script(ctx, obj, driver.ScriptSelectTop)
+	if err != nil {
+		return "", err
+	}
+	if where != "" {
+		base += "\n WHERE " + where
+	}
+	if orderBy != "" {
+		base += "\n ORDER BY " + orderBy
+	}
+	return base, nil
+}
+
 func (s *Session) Literal(v any) string { return literalSQL(v) }
 
 func literalSQL(v any) string {
