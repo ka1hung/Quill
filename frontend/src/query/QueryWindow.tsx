@@ -3,6 +3,7 @@ import { SqlEditor, type SqlEditorHandle } from "../editor/SqlEditor";
 import { ResultsPane } from "./ResultsPane";
 import type { QueryModel } from "./model";
 import { useCommands } from "../keymap/keymap";
+import { useI18n } from "../i18n";
 
 export interface QueryWindowHandle {
   execute(): void;
@@ -19,6 +20,7 @@ interface Props {
 
 /** 查詢視窗：上方編輯器、下方結果窗格，中間可拖曳調整高度。 */
 export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWindow({ model, active, initialText, onNeedConnect }, ref) {
+  const { t } = useI18n();
   const snap = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const editor = useRef<SqlEditorHandle>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -30,10 +32,10 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
     const { text, baseLine } = e.getExecutionText();
     if (!text.trim()) return;
     if (!model.getSnapshot().conn) {
-      onNeedConnect?.(() => void model.execute(text, baseLine));
+      onNeedConnect?.(() => void model.execute(text, baseLine, undefined, t("toolbar.saveResults")));
       return;
     }
-    void model.execute(text, baseLine);
+    void model.execute(text, baseLine, undefined, t("toolbar.saveResults"));
   };
 
   useImperativeHandle(ref, () => ({ execute, setText: (s: string) => editor.current?.setText(s) }));

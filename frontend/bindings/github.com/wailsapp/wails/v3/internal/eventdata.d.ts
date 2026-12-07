@@ -18,6 +18,7 @@ declare module "@wailsio/runtime" {
             "query:message": service$0.MessageEvent;
             "query:resultset": service$0.ResultSetEvent;
             "query:rows": service$0.RowsEvent;
+            "query:text": service$0.TextEvent;
         }
     }
 }

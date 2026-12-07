@@ -19,7 +19,10 @@ export type {
     OpenFilesEvent,
     ResultSetEvent,
     RowsEvent,
+    RunOptions,
     SavedConnection,
     ServerNode,
-    ServersEvent
+    ServersEvent,
+    TextEvent,
+    TextLine
 } from "./models.js";

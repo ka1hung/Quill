@@ -1,12 +1,14 @@
-import { Events } from "@wailsio/runtime";
+import { Dialogs, Events } from "@wailsio/runtime";
 import { QueryService } from "../../bindings/quill/internal/service";
-import type { ConnInfo, DoneEvent, MessageEvent, ResultSetEvent, RowsEvent } from "../../bindings/quill/internal/service";
+import type { ConnInfo, DoneEvent, MessageEvent, ResultSetEvent, RowsEvent, TextEvent, TextLine } from "../../bindings/quill/internal/service";
 import type { Column, Message } from "../../bindings/quill/internal/driver/models";
 import { toUserError, type UserError } from "../app/errors";
 import { RowCache, type Row } from "./rowCache";
 
 export type RunStatus = "idle" | "running" | "succeeded" | "failed" | "canceled";
 export type ResultsTab = "results" | "messages";
+/** 結果輸出方式：方格（Ctrl+D）、文字（Ctrl+T）、檔案（Ctrl+Shift+F）。 */
+export type ResultOutput = "grid" | "text" | "file";
 
 export interface ResultSetMeta {
   index: number;
@@ -29,6 +31,13 @@ export interface QuerySnapshot {
   showResults: boolean;
   tab: ResultsTab;
   error?: UserError;
+  /** 下次執行的輸出方式（工具列切換，每個查詢視窗各自記住）。 */
+  output: ResultOutput;
+  /** 目前這次執行的輸出方式。 */
+  runOutput: ResultOutput;
+  /** 結果到文字：可取得的行數與分頁快取（文字留在 Go 端，捲動到哪裡才取哪裡）。 */
+  textLines: number;
+  textCache?: RowCache<TextLine>;
 }
 
 /** 訊息分頁最多保留的訊息數（避免大量 PRINT 撐爆記憶體）。 */
@@ -40,7 +49,18 @@ let windowSeq = 0;
 export class QueryModel {
   readonly id: string;
   readonly number: number;
-  private snap: QuerySnapshot = { status: "idle", resultSets: [], messages: [], elapsedNs: 0, rowCount: 0, showResults: false, tab: "results" };
+  private snap: QuerySnapshot = {
+    status: "idle",
+    resultSets: [],
+    messages: [],
+    elapsedNs: 0,
+    rowCount: 0,
+    showResults: false,
+    tab: "results",
+    output: "grid",
+    runOutput: "grid",
+    textLines: 0,
+  };
   private listeners = new Set<() => void>();
   private awaitingRun = false;
 
@@ -101,11 +121,30 @@ export class QueryModel {
    */
   private boundArgs?: Record<string, string | null>;
 
+  setOutput(output: ResultOutput): void {
+    this.set({ output });
+  }
+
   /** 執行 SQL。baseLine 是 text 在編輯器中的起始行。 */
-  async execute(text: string, baseLine: number, args?: Record<string, string | null>): Promise<void> {
+  async execute(text: string, baseLine: number, args?: Record<string, string | null>, saveTitle = ""): Promise<void> {
     if (this.snap.status === "running") return;
     if (args) this.boundArgs = args;
     args = this.boundArgs;
+    const output = this.snap.output;
+    let filePath = "";
+    if (output === "file") {
+      // 結果到檔案：每次執行前選擇檔案（同 SSMS）；取消就不執行
+      filePath = await Dialogs.SaveFile({
+        Title: saveTitle,
+        Filename: `SQLQuery${this.number}.rpt`,
+        Filters: [
+          { DisplayName: "Report (*.rpt)", Pattern: "*.rpt" },
+          { DisplayName: "Text (*.txt)", Pattern: "*.txt" },
+          { DisplayName: "*.*", Pattern: "*.*" },
+        ],
+      });
+      if (!filePath) return;
+    }
     this.awaitingRun = true;
     this.set({
       status: "running",
@@ -116,11 +155,14 @@ export class QueryModel {
       rowCount: 0,
       startedAt: Date.now(),
       showResults: true,
-      tab: "results",
+      tab: output === "file" ? "messages" : "results",
       error: undefined,
+      runOutput: output,
+      textLines: 0,
+      textCache: undefined,
     });
     try {
-      const runId = args ? await QueryService.ExecuteWithArgs(this.id, text, baseLine, args) : await QueryService.Execute(this.id, text, baseLine);
+      const runId = await QueryService.Run(this.id, text, baseLine, { args, output, filePath });
       if (this.awaitingRun) {
         this.awaitingRun = false;
         this.set({ runId });
@@ -188,6 +230,17 @@ export class QueryModel {
     this.set({ resultSets });
   }
 
+  onText(ev: TextEvent): void {
+    if (!this.accept(ev.runId)) return;
+    let cache = this.snap.textCache;
+    if (!cache) {
+      const runId = ev.runId;
+      cache = new RowCache<TextLine>(async (offset, limit) => (await QueryService.FetchText(this.id, runId, offset, limit)) ?? []);
+    }
+    cache.setAvailable(ev.lines);
+    this.set({ textLines: ev.lines, textCache: cache });
+  }
+
   onMessage(ev: MessageEvent): void {
     if (!this.accept(ev.runId)) return;
     if (this.snap.messages.length >= MAX_MESSAGES) return;
@@ -198,7 +251,8 @@ export class QueryModel {
     if (!this.accept(ev.runId)) return;
     const status: RunStatus = ev.canceled ? "canceled" : ev.hasErrors ? "failed" : "succeeded";
     // 同 SSMS：有結果集時顯示「結果」，否則顯示「訊息」
-    const tab: ResultsTab = this.snap.resultSets.length > 0 ? "results" : "messages";
+    const hasResults = this.snap.runOutput === "text" ? this.snap.textLines > 0 : this.snap.resultSets.length > 0;
+    const tab: ResultsTab = hasResults ? "results" : "messages";
     this.set({ status, elapsedNs: ev.elapsed, rowCount: ev.rowCount, tab });
   }
 }
@@ -223,4 +277,5 @@ export function installQueryEvents(): void {
   Events.On("query:rows", (e) => models.get(e.data.windowId)?.onRows(e.data));
   Events.On("query:message", (e) => models.get(e.data.windowId)?.onMessage(e.data));
   Events.On("query:done", (e) => models.get(e.data.windowId)?.onDone(e.data));
+  Events.On("query:text", (e) => models.get(e.data.windowId)?.onText(e.data));
 }

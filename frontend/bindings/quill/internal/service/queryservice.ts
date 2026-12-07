@@ -33,6 +33,13 @@ export function Connect(windowID: string, cfg: driver$0.ConnConfig): $Cancellabl
 }
 
 /**
+ * Databases 列出查詢視窗的連線上可用的資料庫（工具列「可用的資料庫」下拉，含系統資料庫），依名稱排序。
+ */
+export function Databases(windowID: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(561502867, windowID);
+}
+
+/**
  * Disconnect 關閉查詢視窗的連線並釋放結果。
  */
 export function Disconnect(windowID: string): $CancellablePromise<void> {
@@ -70,6 +77,13 @@ export function FetchRows(windowID: string, runID: string, index: number, offset
 }
 
 /**
+ * FetchText 取得「結果到文字」[offset, offset+limit) 的行。
+ */
+export function FetchText(windowID: string, runID: string, offset: number, limit: number): $CancellablePromise<$models.TextLine[] | null> {
+    return $Call.ByID(1924223698, windowID, runID, offset, limit);
+}
+
+/**
  * Info 回傳查詢視窗目前的連線資訊。
  */
 export function Info(windowID: string): $CancellablePromise<$models.ConnInfo> {
@@ -91,8 +105,22 @@ export function OpenFile(windowID: string, path: string, readOnly: boolean): $Ca
 }
 
 /**
+ * Run 執行 SQL，可指定結果輸出到方格、文字或檔案。
+ */
+export function Run(windowID: string, sqlText: string, baseLine: number, opt: $models.RunOptions): $CancellablePromise<string> {
+    return $Call.ByID(2743126944, windowID, sqlText, baseLine, opt);
+}
+
+/**
  * SetMaxRows 設定每個結果集保留的列數上限（設定畫面使用）。
  */
 export function SetMaxRows(n: number): $CancellablePromise<void> {
     return $Call.ByID(2330800772, n);
+}
+
+/**
+ * UseDatabase 切換查詢視窗目前的資料庫（工具列下拉，等同執行 USE）。
+ */
+export function UseDatabase(windowID: string, name: string): $CancellablePromise<$models.ConnInfo> {
+    return $Call.ByID(1279263507, windowID, name);
 }

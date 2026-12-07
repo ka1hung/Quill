@@ -280,7 +280,7 @@ function Shell() {
 
   return (
     <div className="flex h-full flex-col bg-surface text-fg" data-file-drop-target>
-      <Toolbar running={activeSnap?.status === "running"} />
+      <Toolbar model={active?.model} snap={activeSnap} onError={setError} />
       <div className="flex min-h-0 flex-1">
         {showExplorer ? (
           <>

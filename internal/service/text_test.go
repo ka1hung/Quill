@@ -1,0 +1,113 @@
+package service
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"quill/internal/driver"
+)
+
+func TestTextFormatterSSMSLayout(t *testing.T) {
+	var lines []string
+	f := &textFormatter{emit: func(l TextLine) { lines = append(lines, l.Text) }}
+	f.begin([]driver.Column{{Name: "id", DBType: "INT"}, {Name: "name", DBType: "NVARCHAR", Length: 10}, {Name: "note", DBType: "TEXT"}})
+	f.rows([][]any{{int64(1), "abc", nil}, {int64(22), "中文", "long note"}})
+	f.end()
+	f.message(driver.Message{Kind: driver.MsgRowsAffected, RowsAffected: 2})
+	f.begin([]driver.Column{{Name: "x", DBType: "BIT"}})
+	f.end()
+
+	want := []string{
+		"id          name       note",
+		"----------- ---------- ---------",
+		"          1 abc        NULL",
+		"         22 中文       long note",
+		"",
+		"(2 個資料列受到影響)",
+		"",
+		"x",
+		"-",
+		"",
+	}
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestTextValueAndWidth(t *testing.T) {
+	if got := textValue("a\r\nb\tc"); got != "a b c" {
+		t.Errorf("newline: %q", got)
+	}
+	if got := textValue(driver.Blob{Hex: "0a0b", Len: 2}); got != "0x0A0B" {
+		t.Errorf("blob: %q", got)
+	}
+	if displayWidth("中a") != 3 || truncateWidth("中文字", 5) != "中文" {
+		t.Error("width")
+	}
+	long := strings.Repeat("x", 300)
+	var lines []string
+	f := &textFormatter{emit: func(l TextLine) { lines = append(lines, l.Text) }}
+	f.begin([]driver.Column{{Name: "v", DBType: "TEXT"}})
+	f.rows([][]any{{long}})
+	if len(lines[2]) != MaxTextColumnWidth {
+		t.Errorf("truncate to 256: %d", len(lines[2]))
+	}
+}
+
+func TestRunToTextAndFile(t *testing.T) {
+	s, rec := setup(t)
+	id, err := s.Run("w1", "SELECT 1 AS a, 'x' AS b;", 1, RunOptions{Output: OutputText})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.wait(t)
+	lines, err := s.FetchText("w1", id, 0, 100)
+	if err != nil || len(lines) < 4 || lines[0].Text != "a b" || lines[2].Text != "1 x" {
+		t.Fatalf("text = %+v %v", lines, err)
+	}
+	if last := lines[len(lines)-1]; last.Msg == nil || last.Msg.Kind != driver.MsgRowsAffected {
+		t.Errorf("last line should be rows affected: %+v", last)
+	}
+	if rows, _ := s.FetchRows("w1", id, 0, 0, 10); len(rows) != 0 {
+		t.Error("text mode must not keep grid result sets")
+	}
+
+	path := filepath.Join(t.TempDir(), "out.rpt")
+	if _, err := s.Run("w1", "SELECT 1 AS a;\nSELECT 2 AS b;", 1, RunOptions{Output: OutputFile, FilePath: path}); err != nil {
+		t.Fatal(err)
+	}
+	if d := rec.wait(t); d.HasErrors {
+		t.Fatalf("done %+v", d)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.TrimPrefix(string(b), bom)
+	if !strings.HasPrefix(string(b), bom) {
+		t.Error("file must start with UTF-8 BOM")
+	}
+	if !strings.HasPrefix(got, "a\r\n-\r\n1\r\n\r\n(1 個資料列受到影響)\r\n\r\nb\r\n") {
+		t.Errorf("file = %q", got)
+	}
+	if _, err := s.Run("w1", "SELECT 1", 1, RunOptions{Output: OutputFile}); err == nil {
+		t.Error("file output without path must fail")
+	}
+}
+
+const bom = "\xef\xbb\xbf"
+
+func TestDatabases(t *testing.T) {
+	s, _ := setup(t)
+	dbs, err := s.Databases(context.Background(), "w1")
+	if err != nil || len(dbs) == 0 || dbs[0] != "main" {
+		t.Fatalf("databases = %v %v", dbs, err)
+	}
+	info, err := s.UseDatabase(context.Background(), "w1", "main")
+	if err != nil || info.Database != "main" {
+		t.Fatalf("use = %+v %v", info, err)
+	}
+}

@@ -53,6 +53,11 @@ const zhTW = {
   // 工具列、分頁、狀態列
   "toolbar.openFile": "開啟檔案",
   "toolbar.execute": "執行",
+  "toolbar.availableDatabases": "可用的資料庫",
+  "toolbar.resultsToText": "以文字顯示結果",
+  "toolbar.resultsToGrid": "以方格顯示結果",
+  "toolbar.resultsToFile": "將結果存檔",
+  "toolbar.saveResults": "儲存結果",
   "tab.untitled": "SQLQuery{n}.sql",
   "tab.notConnected": "未連線",
   "tab.close": "關閉",

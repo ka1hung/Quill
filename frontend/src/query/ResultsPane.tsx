@@ -1,6 +1,7 @@
 import type { QuerySnapshot, ResultsTab } from "./model";
 import { ResultGrid } from "../grid/ResultGrid";
 import { MessagesList } from "./MessagesList";
+import { TextResults } from "./TextResults";
 import { useI18n } from "../i18n";
 
 interface Props {
@@ -13,13 +14,19 @@ interface Props {
 export function ResultsPane({ snap, onTab, onGotoLine }: Props) {
   const { t } = useI18n();
   const sets = snap.resultSets;
-  const tabs: ResultsTab[] = sets.length > 0 || snap.status === "running" ? ["results", "messages"] : ["messages"];
+  const asText = snap.runOutput === "text";
+  const toFile = snap.runOutput === "file";
+  const hasResults = asText ? snap.textLines > 0 : sets.length > 0;
+  // 結果到檔案：只有「訊息」分頁（同 SSMS）
+  const tabs: ResultsTab[] = !toFile && (hasResults || snap.status === "running") ? ["results", "messages"] : ["messages"];
   const tab = tabs.includes(snap.tab) ? snap.tab : tabs[0];
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <div className="flex min-h-0 flex-1 flex-col">
-        {tab === "results" ? (
+        {tab === "results" && asText && snap.textCache ? (
+          <TextResults cache={snap.textCache} lines={snap.textLines} />
+        ) : tab === "results" ? (
           sets.length === 0 ? (
             <div className="p-2 text-fg-muted">{snap.status === "running" ? t("status.executing") : t("results.noResults")}</div>
           ) : (

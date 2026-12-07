@@ -92,6 +92,26 @@ export interface RowsEvent {
 }
 
 /**
+ * RunOptions 是執行查詢的選項。
+ */
+export interface RunOptions {
+    /**
+     * Args 是具名參數（@名稱 → 值），例如「執行預存程序」對話框填入的值。值不會拼進 SQL。
+     */
+    "args"?: { [_ in string]?: any } | null;
+
+    /**
+     * Output 是 grid（預設）、text 或 file。
+     */
+    "output"?: string;
+
+    /**
+     * FilePath 是「結果到檔案」的檔案路徑（前端以存檔對話框取得）。
+     */
+    "filePath"?: string;
+}
+
+/**
  * SavedConnection 是「連接到伺服器」下拉清單中的一筆連線。
  */
 export interface SavedConnection {
@@ -143,4 +163,24 @@ export interface ServerNode {
  */
 export interface ServersEvent {
     "servers": ServerNode[] | null;
+}
+
+/**
+ * TextEvent：「結果到文字」目前可取得的行數。
+ */
+export interface TextEvent {
+    "windowId": string;
+    "runId": string;
+    "lines": number;
+}
+
+/**
+ * TextLine 是「結果到文字」的一行。Msg 不為 nil 時是內嵌的訊息（前端依語系顯示）：
+ * Header 為 true 的那一行是錯誤標頭「訊息 N，層級 N，狀態 N，行 N」，Part 是多行訊息的第幾行（從 0 起算）。
+ */
+export interface TextLine {
+    "text": string;
+    "msg"?: driver$0.Message | null;
+    "header"?: boolean;
+    "part"?: number;
 }

@@ -38,3 +38,8 @@ export const QueryResultset = "query:resultset";
  */
 export const QueryRows = "query:rows";
 
+/**
+ * Name of the custom event "query:text".
+ */
+export const QueryText = "query:text";
+

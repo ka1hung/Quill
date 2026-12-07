@@ -30,6 +30,7 @@ func init() {
 	application.RegisterEvent[service.RowsEvent](service.EventRows)
 	application.RegisterEvent[service.MessageEvent](service.EventMessage)
 	application.RegisterEvent[service.DoneEvent](service.EventDone)
+	application.RegisterEvent[service.TextEvent](service.EventText)
 	application.RegisterEvent[service.OpenFilesEvent](service.EventOpenFiles)
 	application.RegisterEvent[service.ServersEvent](service.EventExplorerServers)
 }

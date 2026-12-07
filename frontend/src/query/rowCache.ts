@@ -1,7 +1,7 @@
 import type { CellValue } from "../grid/format";
 
 export type Row = CellValue[];
-export type FetchFn = (offset: number, limit: number) => Promise<Row[]>;
+export type FetchFn<T = Row> = (offset: number, limit: number) => Promise<T[]>;
 
 export const PAGE_SIZE = 500;
 /** 最多保留的頁數；超過時丟棄離目前可見範圍最遠的頁（不把整份結果放進記憶體／React state）。 */
@@ -11,15 +11,15 @@ export const MAX_PAGES = 60;
  * 結果集的分頁快取。資料留在 Go 端，方格捲動到哪裡才取哪裡。
  * 取回的資料不放 React state，而是透過 onLoaded 訂閱通知方格重繪對應的列。
  */
-export class RowCache {
-  private pages = new Map<number, Row[]>();
+export class RowCache<T = Row> {
+  private pages = new Map<number, T[]>();
   private loading = new Set<number>();
   private lastVisible = 0;
   private available = 0;
 
   private listeners = new Set<(fromRow: number, toRow: number) => void>();
 
-  constructor(private readonly fetch: FetchFn) {}
+  constructor(private readonly fetch: FetchFn<T>) {}
 
   /** 訂閱分頁載入完成（方格據此重繪對應的列）；回傳取消訂閱函式。 */
   onLoaded(fn: (fromRow: number, toRow: number) => void): () => void {
@@ -36,7 +36,7 @@ export class RowCache {
     this.available = n;
   }
 
-  get(row: number): Row | undefined {
+  get(row: number): T | undefined {
     const page = this.pages.get(Math.floor(row / PAGE_SIZE));
     return page?.[row % PAGE_SIZE];
   }

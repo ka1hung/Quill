@@ -2,10 +2,14 @@
 package service
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"os"
 	"os/user"
+	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,6 +23,7 @@ const (
 	EventRows      = "query:rows"
 	EventMessage   = "query:message"
 	EventDone      = "query:done"
+	EventText      = "query:text"
 )
 
 const (
@@ -78,6 +83,30 @@ type DoneEvent struct {
 	RowCount int64 `json:"rowCount"`
 }
 
+// TextEvent：「結果到文字」目前可取得的行數。
+type TextEvent struct {
+	WindowID string `json:"windowId"`
+	RunID    string `json:"runId"`
+	Lines    int    `json:"lines"`
+}
+
+// 結果輸出方式（工具列「結果到方格／文字／檔案」，Ctrl+D／Ctrl+T／Ctrl+Shift+F）。
+const (
+	OutputGrid = "grid"
+	OutputText = "text"
+	OutputFile = "file"
+)
+
+// RunOptions 是執行查詢的選項。
+type RunOptions struct {
+	// Args 是具名參數（@名稱 → 值），例如「執行預存程序」對話框填入的值。值不會拼進 SQL。
+	Args map[string]any `json:"args,omitempty"`
+	// Output 是 grid（預設）、text 或 file。
+	Output string `json:"output,omitempty"`
+	// FilePath 是「結果到檔案」的檔案路徑（前端以存檔對話框取得）。
+	FilePath string `json:"filePath,omitempty"`
+}
+
 // ConnInfo 描述查詢視窗目前的連線，供分頁標題與狀態列使用。
 type ConnInfo struct {
 	WindowID string `json:"windowId"`
@@ -117,6 +146,7 @@ type run struct {
 	id      string
 	mu      sync.RWMutex
 	results []*resultBuf
+	text    []TextLine // 結果到文字
 }
 
 type resultBuf struct {
@@ -265,6 +295,11 @@ func (s *QueryService) Execute(windowID, sqlText string, baseLine int) (string, 
 // ExecuteWithArgs 與 Execute 相同，另以具名參數（@名稱 → 值）參數化執行，
 // 例如「執行預存程序」對話框填入的值。值不會拼進 SQL。
 func (s *QueryService) ExecuteWithArgs(windowID, sqlText string, baseLine int, args map[string]any) (string, error) {
+	return s.Run(windowID, sqlText, baseLine, RunOptions{Args: args})
+}
+
+// Run 執行 SQL，可指定結果輸出到方格、文字或檔案。
+func (s *QueryService) Run(windowID, sqlText string, baseLine int, opt RunOptions) (string, error) {
 	w, err := s.window(windowID)
 	if err != nil {
 		return "", err
@@ -272,10 +307,22 @@ func (s *QueryService) ExecuteWithArgs(windowID, sqlText string, baseLine int, a
 	if baseLine < 1 {
 		baseLine = 1
 	}
+	var file *os.File
+	if opt.Output == OutputFile {
+		if opt.FilePath == "" {
+			return "", driver.NewError(driver.CodeQuery, "請選擇要儲存結果的檔案。", "", nil)
+		}
+		if file, err = os.Create(opt.FilePath); err != nil {
+			return "", driver.NewError(driver.CodeQuery, "無法建立結果檔案。", "請確認資料夾存在且有寫入權限。", err)
+		}
+	}
 
 	w.mu.Lock()
 	if w.cancel != nil {
 		w.mu.Unlock()
+		if file != nil {
+			file.Close()
+		}
 		return "", driver.NewError(driver.CodeQuery, "查詢正在執行中。", "請等待目前的查詢完成，或先取消執行查詢。", nil)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -284,7 +331,7 @@ func (s *QueryService) ExecuteWithArgs(windowID, sqlText string, baseLine int, a
 	w.run = r // 釋放上一次的結果
 	w.mu.Unlock()
 
-	go s.execute(ctx, w, r, sqlText, baseLine, args)
+	go s.execute(ctx, w, r, sqlText, baseLine, opt, file)
 	return r.id, nil
 }
 
@@ -331,9 +378,109 @@ func (s *QueryService) FetchRows(windowID, runID string, index, offset, limit in
 	return out, nil
 }
 
-func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText string, baseLine int, args map[string]any) {
+// FetchText 取得「結果到文字」[offset, offset+limit) 的行。
+func (s *QueryService) FetchText(windowID, runID string, offset, limit int) ([]TextLine, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	r := w.run
+	w.mu.Unlock()
+	if r == nil || r.id != runID {
+		return nil, driver.NewError(driver.CodeQuery, "這份結果已經過期。", "請重新執行查詢。", nil)
+	}
+	if limit <= 0 || limit > MaxFetchRows {
+		limit = MaxFetchRows
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if offset < 0 || offset >= len(r.text) {
+		return []TextLine{}, nil
+	}
+	end := min(offset+limit, len(r.text))
+	out := make([]TextLine, end-offset)
+	copy(out, r.text[offset:end])
+	return out, nil
+}
+
+// Databases 列出查詢視窗的連線上可用的資料庫（工具列「可用的資料庫」下拉，含系統資料庫），依名稱排序。
+func (s *QueryService) Databases(ctx context.Context, windowID string) ([]string, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	var walk func(parent driver.ObjectRef, depth int) error
+	walk = func(parent driver.ObjectRef, depth int) error {
+		objs, err := w.sess.ListObjects(ctx, parent)
+		if err != nil {
+			return err
+		}
+		for _, o := range objs {
+			switch {
+			case o.Ref.Kind == driver.KindDatabase:
+				names = append(names, o.Ref.Database)
+			case o.Ref.Kind == driver.KindFolder && depth < 2 &&
+				(o.Ref.Folder == driver.FolderDatabases || o.Ref.Folder == driver.FolderSystemDatabases):
+				if err := walk(o.Ref, depth+1); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(driver.ObjectRef{}, 0); err != nil {
+		return nil, driver.AsUserError(err)
+	}
+	sort.Slice(names, func(i, j int) bool { return strings.ToLower(names[i]) < strings.ToLower(names[j]) })
+	return names, nil
+}
+
+// UseDatabase 切換查詢視窗目前的資料庫（工具列下拉，等同執行 USE）。
+func (s *QueryService) UseDatabase(ctx context.Context, windowID, name string) (ConnInfo, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return ConnInfo{}, err
+	}
+	w.mu.Lock()
+	busy := w.cancel != nil
+	w.mu.Unlock()
+	if busy {
+		return ConnInfo{}, driver.NewError(driver.CodeQuery, "查詢正在執行中。", "請等待目前的查詢完成，或先取消執行查詢。", nil)
+	}
+	if err := w.sess.UseDatabase(ctx, name); err != nil {
+		return ConnInfo{}, driver.AsUserError(err)
+	}
+	return s.Info(ctx, windowID)
+}
+
+func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText string, baseLine int, opt RunOptions, file *os.File) {
 	start := time.Now()
 	sink := &runSink{s: s, w: w, r: r, maxRows: int(s.maxRows.Load()), lineOffset: baseLine - 1, index: -1}
+	var fileErr error
+	switch {
+	case file != nil:
+		// 結果到檔案：串流寫入（UTF-8 含 BOM，記事本可直接開），不受方格列數上限限制
+		bw := bufio.NewWriter(file)
+		bw.WriteString("\uFEFF")
+		sink.text = &textFormatter{emit: func(l TextLine) {
+			if fileErr == nil {
+				_, fileErr = bw.WriteString(strings.ReplaceAll(l.Text, "\n", "\r\n") + "\r\n")
+			}
+		}}
+		defer func() {
+			if err := bw.Flush(); fileErr == nil {
+				fileErr = err
+			}
+			if err := file.Close(); fileErr == nil {
+				fileErr = err
+			}
+		}()
+	case opt.Output == OutputText:
+		sink.text = &textFormatter{emit: sink.appendText}
+	}
+	args := opt.Args
 	defer func() {
 		w.mu.Lock()
 		w.cancel = nil
@@ -384,6 +531,13 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 	} else if sink.messages == 0 {
 		sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "commandsCompleted", Text: "命令已順利完成。"})
 	}
+	if sink.text != nil {
+		sink.text.end()
+		sink.flushText(true)
+	}
+	if fileErr != nil {
+		sink.Message(driver.Message{Kind: driver.MsgError, Text: "寫入結果檔案時發生錯誤。", Detail: fileErr.Error()})
+	}
 	now := time.Now().Format("2006-01-02T15:04:05.0000000-07:00")
 	sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "completionTime", Args: []string{now}, Text: "完成時間: " + now})
 
@@ -413,9 +567,51 @@ type runSink struct {
 	messages  int
 	errors    int
 	rowCount  int64
+
+	// text 不為 nil 時結果輸出為文字（結果到文字／檔案），不建立方格結果集
+	text       *textFormatter
+	textCapped bool
+	textEmit   time.Time
+}
+
+// appendText 把一行加入「結果到文字」的緩衝；超過列數上限時停止保留並提示一次。
+func (k *runSink) appendText(l TextLine) {
+	k.r.mu.Lock()
+	if len(k.r.text) >= k.maxRows {
+		k.r.mu.Unlock()
+		if !k.textCapped {
+			k.textCapped = true
+			k.s.emit.Emit(EventMessage, MessageEvent{WindowID: k.w.id, RunID: k.r.id, Message: driver.Message{Kind: driver.MsgWarning, Code: "rowCap",
+				Args: []string{strconv.Itoa(k.maxRows)}, Text: fmt.Sprintf("結果超過 %d 列的顯示上限，只保留前 %d 列。如需全部資料請使用匯出。", k.maxRows, k.maxRows)}})
+		}
+		return
+	}
+	k.r.text = append(k.r.text, l)
+	k.r.mu.Unlock()
+	k.flushText(false)
+}
+
+// flushText 通知前端可取得的文字行數（節流）。
+func (k *runSink) flushText(force bool) {
+	if k.text == nil {
+		return
+	}
+	now := time.Now()
+	if !force && now.Sub(k.textEmit) < rowsEventInterval {
+		return
+	}
+	k.textEmit = now
+	k.r.mu.RLock()
+	n := len(k.r.text)
+	k.r.mu.RUnlock()
+	k.s.emit.Emit(EventText, TextEvent{WindowID: k.w.id, RunID: k.r.id, Lines: n})
 }
 
 func (k *runSink) BeginResultSet(cols []driver.Column) {
+	if k.text != nil {
+		k.text.begin(cols)
+		return
+	}
 	k.finishResultSet()
 	k.r.mu.Lock()
 	k.r.results = append(k.r.results, &resultBuf{cols: cols})
@@ -426,6 +622,10 @@ func (k *runSink) BeginResultSet(cols []driver.Column) {
 }
 
 func (k *runSink) Rows(batch [][]any) {
+	if k.text != nil {
+		k.text.rows(batch)
+		return
+	}
 	if !k.open {
 		return
 	}
@@ -454,6 +654,10 @@ func (k *runSink) Rows(batch [][]any) {
 }
 
 func (k *runSink) EndResultSet(rowCount int64) {
+	if k.text != nil {
+		k.text.end()
+		return
+	}
 	if !k.open {
 		return
 	}
@@ -484,6 +688,9 @@ func (k *runSink) Message(m driver.Message) {
 	}
 	if m.Line > 0 {
 		m.Line += k.lineOffset
+	}
+	if k.text != nil {
+		k.text.message(m)
 	}
 	k.s.emit.Emit(EventMessage, MessageEvent{WindowID: k.w.id, RunID: k.r.id, Message: m})
 }
