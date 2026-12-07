@@ -418,6 +418,37 @@ func (s *QueryService) FetchText(windowID, runID string, offset, limit int) ([]T
 	return out, nil
 }
 
+// WriteWarning 是執行前要確認的一個沒有 WHERE 的 UPDATE／DELETE。
+type WriteWarning struct {
+	Verb  string `json:"verb"`
+	Table string `json:"table"`
+	Line  int    `json:"line"` // 編輯器行號（已加上 baseLine）
+	Rows  int64  `json:"rows"` // 預估影響列數；-1 表示無法估計
+}
+
+// CheckWrites 找出指令碼中沒有 WHERE 的 UPDATE／DELETE，並估計影響列數（執行前確認用）。
+func (s *QueryService) CheckWrites(ctx context.Context, windowID, sqlText string, baseLine int) ([]WriteWarning, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return nil, err
+	}
+	if baseLine < 1 {
+		baseLine = 1
+	}
+	out := []WriteWarning{}
+	for _, st := range w.sess.Split(sqlText) {
+		for _, u := range w.sess.UnfilteredWrites(st.Text) {
+			rows, err := w.sess.EstimateRows(ctx, u.Table)
+			if err != nil {
+				rows = -1
+			}
+			line := st.StartLine + strings.Count(st.Text[:u.Start], "\n") + baseLine - 1
+			out = append(out, WriteWarning{Verb: u.Verb, Table: strings.Join(u.Table, "."), Line: line, Rows: rows})
+		}
+	}
+	return out, nil
+}
+
 // StatementAt 回傳游標所在的語句（Ctrl+Shift+E）。offset 是編輯器的 UTF-16 位移。
 // 找不到語句時 ok 為 false。
 func (s *QueryService) StatementAt(windowID, sqlText string, offset int) (st driver.Statement, ok bool, err error) {

@@ -26,5 +26,6 @@ export type {
     ServerNode,
     ServersEvent,
     TextEvent,
-    TextLine
+    TextLine,
+    WriteWarning
 } from "./models.js";

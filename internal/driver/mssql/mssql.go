@@ -77,6 +77,38 @@ func (s *Session) Split(sqlText string) []driver.Statement {
 	return splitter.Split(sqlText, splitter.MSSQL)
 }
 
+func (s *Session) UnfilteredWrites(sqlText string) []driver.UnfilteredWrite {
+	return splitter.UnfilteredWrites(sqlText, splitter.MSSQL)
+}
+
+// EstimateRows 由 sys.partitions 取資料列數（不掃描資料表）。物件名稱以參數傳給 OBJECT_ID；
+// 三段式名稱時改查該資料庫的目錄檢視（資料庫名稱以識別碼引用）。暫存資料表回傳 -1。
+func (s *Session) EstimateRows(ctx context.Context, table []string) (int64, error) {
+	if len(table) == 0 || len(table) > 3 || strings.HasPrefix(table[len(table)-1], "#") {
+		return -1, nil
+	}
+	parts := make([]string, len(table))
+	for i, p := range table {
+		parts[i] = QuoteIdent(p)
+	}
+	catalog := "sys."
+	if len(table) == 3 {
+		catalog = cat(table[0])
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n sql.NullInt64
+	err := s.conn.QueryRowContext(ctx, `SELECT SUM(p.rows) FROM `+catalog+`partitions p
+		WHERE p.object_id = OBJECT_ID(@p1) AND p.index_id IN (0, 1)`, strings.Join(parts, ".")).Scan(&n)
+	if err != nil {
+		return -1, err
+	}
+	if !n.Valid {
+		return -1, nil
+	}
+	return n.Int64, nil
+}
+
 func (s *Session) StatementAt(sqlText string, offset int) (driver.Statement, bool) {
 	return splitter.StatementAt(sqlText, splitter.MSSQL, offset)
 }

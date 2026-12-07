@@ -148,3 +148,21 @@ func TestStatementAt(t *testing.T) {
 		t.Fatalf("utf16ToByte = %d", got)
 	}
 }
+
+func TestCheckWrites(t *testing.T) {
+	s, rec := setup(t)
+	runSQL(t, s, rec, "CREATE TABLE t(a INTEGER);\nINSERT INTO t VALUES (1),(2),(3);", 1)
+	ws, err := s.CheckWrites(context.Background(), "w1", "SELECT 1;\nDELETE FROM t;\nUPDATE t SET a = 1 WHERE a = 2;\nUPDATE \"t\" SET a = 0;", 10)
+	if err != nil || len(ws) != 2 {
+		t.Fatalf("warnings = %+v %v", ws, err)
+	}
+	if ws[0].Verb != "DELETE" || ws[0].Table != "t" || ws[0].Rows != 3 || ws[0].Line != 11 {
+		t.Fatalf("first = %+v", ws[0])
+	}
+	if ws[1].Verb != "UPDATE" || ws[1].Line != 13 || ws[1].Rows != 3 {
+		t.Fatalf("second = %+v", ws[1])
+	}
+	if ws, _ := s.CheckWrites(context.Background(), "w1", "DELETE FROM missing", 1); len(ws) != 1 || ws[0].Rows != -1 {
+		t.Fatalf("missing table = %+v", ws)
+	}
+}

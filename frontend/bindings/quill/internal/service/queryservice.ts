@@ -33,6 +33,13 @@ export function Catalog(windowID: string, db: string): $CancellablePromise<drive
 }
 
 /**
+ * CheckWrites 找出指令碼中沒有 WHERE 的 UPDATE／DELETE，並估計影響列數（執行前確認用）。
+ */
+export function CheckWrites(windowID: string, sqlText: string, baseLine: number): $CancellablePromise<$models.WriteWarning[] | null> {
+    return $Call.ByID(3001863353, windowID, sqlText, baseLine);
+}
+
+/**
  * Connect 為查詢視窗開啟連線；視窗原有的連線會先關閉。
  */
 export function Connect(windowID: string, cfg: driver$0.ConnConfig): $CancellablePromise<$models.ConnInfo> {

@@ -189,3 +189,21 @@ export interface TextLine {
     "header"?: boolean;
     "part"?: number;
 }
+
+/**
+ * WriteWarning 是執行前要確認的一個沒有 WHERE 的 UPDATE／DELETE。
+ */
+export interface WriteWarning {
+    "verb": string;
+    "table": string;
+
+    /**
+     * 編輯器行號（已加上 baseLine）
+     */
+    "line": number;
+
+    /**
+     * 預估影響列數；-1 表示無法估計
+     */
+    "rows": number;
+}

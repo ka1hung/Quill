@@ -1,6 +1,9 @@
 package splitter
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestVerb(t *testing.T) {
 	cases := map[string]string{
@@ -47,6 +50,43 @@ func TestWriteKeyword(t *testing.T) {
 	for sql, want := range cases {
 		if got := WriteKeyword(sql, MSSQL); got != want {
 			t.Errorf("%q: got %q want %q", sql, got, want)
+		}
+	}
+}
+
+func TestUnfilteredWrites(t *testing.T) {
+	type want struct {
+		verb  string
+		table string
+	}
+	cases := []struct {
+		sql  string
+		d    Dialect
+		want []want
+	}{
+		{"DELETE FROM dbo.Orders", MSSQL, []want{{"DELETE", "dbo.Orders"}}},
+		{"delete [dbo].[My]]T]", MSSQL, []want{{"DELETE", "dbo.My]T"}}},
+		{"UPDATE t SET a = 1 WHERE id = 2", MSSQL, nil},
+		{"UPDATE t SET a = (SELECT max(b) FROM s WHERE s.x = 1)", MSSQL, []want{{"UPDATE", "t"}}},
+		{"UPDATE t SET a = 1\nSELECT * FROM t WHERE 1 = 1", MSSQL, []want{{"UPDATE", "t"}}},
+		{"DELETE TOP (10) FROM t", MSSQL, nil},
+		{"UPDATE t SET a = 1; DELETE FROM s WHERE 1=1; DELETE FROM u", MSSQL, []want{{"UPDATE", "t"}, {"DELETE", "u"}}},
+		{"CREATE PROCEDURE p AS DELETE FROM t", MSSQL, nil},
+		{"MERGE t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = 1 WHEN NOT MATCHED BY SOURCE THEN DELETE;", MSSQL, nil},
+		{"SELECT 'DELETE FROM t' -- UPDATE x SET", MSSQL, nil},
+		{"UPDATE OR REPLACE \"t\" SET a = 1", SQLite, []want{{"UPDATE", "t"}}},
+		{"DELETE FROM t LIMIT 5", SQLite, nil},
+	}
+	for _, c := range cases {
+		got := UnfilteredWrites(c.sql, c.d)
+		if len(got) != len(c.want) {
+			t.Errorf("%q: got %+v", c.sql, got)
+			continue
+		}
+		for i, g := range got {
+			if g.Verb != c.want[i].verb || strings.Join(g.Table, ".") != c.want[i].table {
+				t.Errorf("%q #%d: got %+v", c.sql, i, g)
+			}
 		}
 	}
 }

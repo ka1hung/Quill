@@ -111,6 +111,28 @@ func (s *Session) Split(sqlText string) []driver.Statement {
 	return splitter.Split(sqlText, splitter.SQLite)
 }
 
+func (s *Session) UnfilteredWrites(sqlText string) []driver.UnfilteredWrite {
+	return splitter.UnfilteredWrites(sqlText, splitter.SQLite)
+}
+
+// EstimateRows 以 count(*) 計算資料列數（識別碼加引號，不接受外部 SQL 片段）。
+func (s *Session) EstimateRows(ctx context.Context, table []string) (int64, error) {
+	if len(table) == 0 || len(table) > 2 {
+		return -1, nil
+	}
+	parts := make([]string, len(table))
+	for i, p := range table {
+		parts[i] = quoteIdent(p)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int64
+	if err := s.conn.QueryRowContext(ctx, `SELECT count(*) FROM `+strings.Join(parts, ".")).Scan(&n); err != nil {
+		return -1, err
+	}
+	return n, nil
+}
+
 func (s *Session) StatementAt(sqlText string, offset int) (driver.Statement, bool) {
 	return splitter.StatementAt(sqlText, splitter.SQLite, offset)
 }

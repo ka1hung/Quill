@@ -161,6 +161,18 @@ CREATE TABLE dbo.child (id int PRIMARY KEY, parent_id int REFERENCES dbo.parent(
 	if !found {
 		t.Errorf("catalog = %+v", catalog)
 	}
+	if n, err := s.EstimateRows(context.Background(), []string{"dbo", "child"}); err != nil || n < 0 {
+		t.Errorf("estimate = %d %v", n, err)
+	}
+	if n, err := s.EstimateRows(context.Background(), []string{"QuillTest", "dbo", "child"}); err != nil || n < 0 {
+		t.Errorf("estimate 3-part = %d %v", n, err)
+	}
+	if n, _ := s.EstimateRows(context.Background(), []string{"#tmp"}); n != -1 {
+		t.Errorf("temp table estimate = %d", n)
+	}
+	if w := s.UnfilteredWrites("UPDATE dbo.child SET amount = 0"); len(w) != 1 {
+		t.Errorf("unfiltered = %+v", w)
+	}
 }
 
 func TestIntegrationCancel(t *testing.T) {

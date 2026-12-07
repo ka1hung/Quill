@@ -9,6 +9,8 @@ import { useCommands } from "../keymap/keymap";
 import { lookup, useI18n } from "../i18n";
 import { systemQuery } from "./system";
 import { getSetting } from "../app/settings";
+import { ConfirmDialog } from "../app/ConfirmDialog";
+import type { WriteWarning } from "../../bindings/quill/internal/service";
 
 export interface QueryWindowHandle {
   execute(): void;
@@ -57,16 +59,32 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
   const namespace = useMemo(() => buildNamespace(catalog, (k) => lookup(locale, `explorer.kind.${k}`) ?? k), [catalog, locale]);
   const defaultSchema = conn?.driver === "mssql" ? "dbo" : undefined;
 
+  /** 沒有 WHERE 的 UPDATE／DELETE：執行前列出並顯示預估影響列數，確認後才執行。 */
+  const [confirmWrites, setConfirmWrites] = useState<{ list: WriteWarning[]; run: () => void }>();
+  const guarded = async (text: string, baseLine: number) => {
+    const run = () => void model.execute(text, baseLine, undefined, t("toolbar.saveResults"));
+    try {
+      const list = (await QueryService.CheckWrites(model.id, text, baseLine)) ?? [];
+      if (list.length) {
+        setConfirmWrites({ list, run });
+        return;
+      }
+    } catch {
+      /* 檢查失敗不阻擋執行（執行本身會回報錯誤） */
+    }
+    run();
+  };
+
   const execute = () => {
     const e = editor.current;
     if (!e) return;
     const { text, baseLine } = e.getExecutionText();
     if (!text.trim()) return;
     if (!model.getSnapshot().conn) {
-      onNeedConnect?.(() => void model.execute(text, baseLine, undefined, t("toolbar.saveResults")));
+      onNeedConnect?.(() => void guarded(text, baseLine));
       return;
     }
-    void model.execute(text, baseLine, undefined, t("toolbar.saveResults"));
+    void guarded(text, baseLine);
   };
 
   useEffect(() => {
@@ -87,7 +105,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
       if (!ok || !st.text.trim()) return;
       // 選取該語句（同選取後按 F5 的效果），結果的錯誤行號也對得回編輯器
       e.selectLines(st.startLine, st.startLine + st.text.split("\n").length - 1);
-      void model.execute(st.text, st.startLine, undefined, t("toolbar.saveResults"));
+      await guarded(st.text, st.startLine);
     } catch (err) {
       onError?.(err);
     }
@@ -164,6 +182,23 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
             <ResultsPane snap={snap} onTab={(t) => model.setTab(t)} onGotoLine={(l) => editor.current?.gotoLine(l)} />
           </div>
         </>
+      ) : null}
+      {confirmWrites ? (
+        <ConfirmDialog
+          message={t("query.confirmNoWhere")}
+          detail={confirmWrites.list
+            .map((w) =>
+              t(w.rows >= 0 ? "query.noWhereLine" : "query.noWhereLineUnknown", { line: w.line, verb: w.verb, table: w.table, n: w.rows.toLocaleString() }),
+            )
+            .join("\n")}
+          onYes={() => {
+            const run = confirmWrites.run;
+            setConfirmWrites(undefined);
+            run();
+          }}
+          onNo={() => setConfirmWrites(undefined)}
+          defaultNo
+        />
       ) : null}
     </div>
   );

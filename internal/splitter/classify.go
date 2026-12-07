@@ -1,6 +1,10 @@
 package splitter
 
-import "strings"
+import (
+	"strings"
+
+	"quill/internal/driver"
+)
 
 // Verb 回傳語句的主要動詞（大寫），例如 SELECT、INSERT、CREATE。
 // 開頭的 WITH 通用資料表運算式會被略過，回傳其後真正的動詞；
@@ -129,4 +133,133 @@ func precededBySelect(toks []Token) bool {
 		}
 	}
 	return false
+}
+
+// UnfilteredWrite 見 driver.UnfilteredWrite。
+type UnfilteredWrite = driver.UnfilteredWrite
+
+// stmtStart 是在同一層出現時代表下一個語句開始的關鍵字（T-SQL 可不加分號連寫語句）。
+var stmtStart = map[string]bool{
+	"SELECT": true, "INSERT": true, "UPDATE": true, "DELETE": true, "MERGE": true,
+	"CREATE": true, "ALTER": true, "DROP": true, "TRUNCATE": true, "EXEC": true, "EXECUTE": true,
+	"DECLARE": true, "IF": true, "ELSE": true, "WHILE": true, "BEGIN": true, "END": true,
+	"PRINT": true, "RETURN": true, "USE": true, "RAISERROR": true, "THROW": true, "GO": true,
+	"COMMIT": true, "ROLLBACK": true, "SAVE": true,
+}
+
+// UnfilteredWrites 找出沒有 WHERE（也沒有 TOP／LIMIT）的 UPDATE、DELETE。
+// CREATE／ALTER 開頭的語句（預存程序、觸發程序本體）不會立即執行，略過；
+// MERGE 的 WHEN … THEN UPDATE／DELETE 與資料指標的 FOR UPDATE 不算。
+func UnfilteredWrites(sql string, d Dialect) []UnfilteredWrite {
+	toks := Significant(Tokenize(sql, d))
+	if len(toks) > 0 && toks[0].Kind == TokWord {
+		if w := toks[0].Upper(); w == "CREATE" || w == "ALTER" {
+			return nil
+		}
+	}
+	var out []UnfilteredWrite
+	depth := 0
+	for i, t := range toks {
+		if t.Kind == TokPunct {
+			switch t.Text {
+			case "(":
+				depth++
+			case ")":
+				depth = max(depth-1, 0)
+			}
+			continue
+		}
+		if t.Kind != TokWord || depth != 0 {
+			continue
+		}
+		verb := t.Upper()
+		if verb != "UPDATE" && verb != "DELETE" {
+			continue
+		}
+		if i > 0 {
+			prev := toks[i-1]
+			if prev.Text == "." || prev.Kind == TokWord && (prev.Upper() == "THEN" || prev.Upper() == "FOR" || prev.Upper() == "ON") {
+				continue
+			}
+		}
+		if w, ok := scanWrite(toks, i, verb); ok {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// scanWrite 從 toks[i]（UPDATE／DELETE）往後看到語句結束，沒有 WHERE／TOP／LIMIT 時回傳 ok。
+func scanWrite(toks []Token, i int, verb string) (UnfilteredWrite, bool) {
+	w := UnfilteredWrite{Verb: verb, Start: toks[i].Start}
+	j := i + 1
+	word := func(k int) string {
+		if k < len(toks) && toks[k].Kind == TokWord {
+			return toks[k].Upper()
+		}
+		return ""
+	}
+	if word(j) == "TOP" {
+		return w, false
+	}
+	if verb == "UPDATE" && word(j) == "OR" { // SQLite: UPDATE OR REPLACE t
+		j += 2
+	}
+	if verb == "DELETE" && word(j) == "FROM" {
+		j++
+	}
+	// 目標物件：識別碼以 . 連接
+	for k := j; k < len(toks); k += 2 {
+		t := toks[k]
+		if t.Kind != TokWord && t.Kind != TokQuotedIdent {
+			break
+		}
+		w.Table = append(w.Table, unquote(t.Text))
+		if k+1 >= len(toks) || toks[k+1].Text != "." {
+			break
+		}
+	}
+	depth := 0
+	for k := j; k < len(toks); k++ {
+		t := toks[k]
+		if t.Kind == TokPunct {
+			switch t.Text {
+			case "(":
+				depth++
+			case ")":
+				depth--
+			case ";":
+				if depth <= 0 {
+					return w, true
+				}
+			}
+			if depth < 0 {
+				return w, true
+			}
+			continue
+		}
+		if t.Kind != TokWord || depth != 0 {
+			continue
+		}
+		switch u := t.Upper(); {
+		case u == "WHERE" || u == "LIMIT":
+			return w, false
+		case u == "SET" && verb == "UPDATE":
+		case stmtStart[u] && k > j:
+			return w, true
+		}
+	}
+	return w, true
+}
+
+func unquote(s string) string {
+	if len(s) >= 2 {
+		switch s[0] {
+		case '[':
+			return strings.ReplaceAll(s[1:len(s)-1], "]]", "]")
+		case '"', '`':
+			return strings.ReplaceAll(s[1:len(s)-1], s[:1]+s[:1], s[:1])
+		}
+	}
+	return s
 }

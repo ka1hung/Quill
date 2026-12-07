@@ -21,6 +21,10 @@ type Session interface {
 	Describe(ctx context.Context, obj ObjectRef) (*TableInfo, error)
 	// Split 依該資料庫的規則把指令碼切成語句（MSSQL：GO 分批；SQLite：分號）。
 	Split(sql string) []Statement
+	// UnfilteredWrites 找出指令碼中沒有 WHERE 的 UPDATE／DELETE（執行前確認）。
+	UnfilteredWrites(sql string) []UnfilteredWrite
+	// EstimateRows 估計資料表的資料列數（確認對話框顯示預估影響列數）；table 為名稱各段。
+	EstimateRows(ctx context.Context, table []string) (int64, error)
 	// StatementAt 回傳游標（位元組位移）所在的語句（Ctrl+Shift+E「只執行游標所在語句」）。
 	StatementAt(sql string, offset int) (Statement, bool)
 	// Execute 執行一個語句，結果透過 sink 串流回傳。ctx 取消時必須盡快中止。
@@ -237,6 +241,13 @@ type ObjectRef struct {
 	// Table 是子物件（資料行、索引、觸發程序…）所屬的資料表或檢視。
 	Table string `json:"table,omitempty"`
 	Name  string `json:"name,omitempty"`
+}
+
+// UnfilteredWrite 是一個沒有 WHERE 條件的 UPDATE／DELETE（會影響整個資料表）。
+type UnfilteredWrite struct {
+	Verb  string   `json:"verb"`  // UPDATE 或 DELETE
+	Table []string `json:"table"` // 目標物件名稱各段（已去掉引號）；取不到時為空
+	Start int      `json:"start"` // 在 sql 中的位元組位移
 }
 
 // CatalogObject 是 IntelliSense 用的物件摘要。
