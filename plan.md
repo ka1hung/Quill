@@ -101,7 +101,7 @@ type ResultSink interface {
 
 ## 階段 1：SQLite 核心
 
-- [ ] `driver/sqlite`：開檔（含 `mode=ro` 唯讀）、`busy_timeout` 預設 5000 ms、外鍵 PRAGMA
+- [x] `driver/sqlite`：開檔（含 `mode=ro` 唯讀）、`busy_timeout` 預設 5000 ms、外鍵 PRAGMA
 - [x] `splitter`：SQLite 分號切句（略過字串、註解、CREATE TRIGGER 內的分號），附單元測試
 - [ ] `QueryService`：每個查詢視窗一個 goroutine + context；結果以 Wails 事件分批推送（先 1,000 列，捲動再取；上限預設 100,000 列，可設定）
 - [ ] 取消執行：cancel context

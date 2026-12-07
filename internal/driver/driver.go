@@ -175,11 +175,23 @@ type ObjectRef struct {
 	Name  string `json:"name,omitempty"`
 }
 
-// Object 是物件總管中的一個節點。
+// Object 是物件總管中的一個節點。資料夾節點的顯示文字由前端依 Ref.Folder 翻譯。
 type Object struct {
 	Ref         ObjectRef `json:"ref"`
-	Label       string    `json:"label"` // 顯示文字，例如 `dbo.Orders`、`Id (PK, int, not null)`
+	Label       string    `json:"label"` // 顯示名稱，例如 `dbo.Orders`、`Id`
 	HasChildren bool      `json:"hasChildren"`
+	// Column 只在資料行節點提供，前端據此組出 `Id (PK, int, 非 Null)`。
+	Column *ColumnBrief `json:"column,omitempty"`
+	// Unique 只在索引節點提供。
+	Unique bool `json:"unique,omitempty"`
+}
+
+// ColumnBrief 是物件總管資料行節點的摘要。
+type ColumnBrief struct {
+	Type     string `json:"type"`
+	Nullable bool   `json:"nullable"`
+	PK       bool   `json:"pk,omitempty"`
+	FK       bool   `json:"fk,omitempty"`
 }
 
 // TableInfo 描述資料表或檢視的結構，供編輯前 200 列、指令碼產生與 IntelliSense 使用。

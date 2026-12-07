@@ -2,7 +2,10 @@ module quill
 
 go 1.26.0
 
-require github.com/wailsapp/wails/v3 v3.1.0
+require (
+	github.com/wailsapp/wails/v3 v3.1.0
+	modernc.org/sqlite v1.64.0
+)
 
 require (
 	github.com/coder/websocket v1.8.14 // indirect
@@ -19,7 +22,6 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	modernc.org/sqlite v1.64.0 // indirect
 )
 
 ignore ./frontend/node_modules

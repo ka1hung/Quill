@@ -74,3 +74,14 @@ func TestAsUserError(t *testing.T) {
 		t.Fatal("Detail without Err should be empty")
 	}
 }
+
+func TestErrorJSON(t *testing.T) {
+	b, err := json.Marshal(NewError(CodeQuery, "查詢失敗", "檢查語法", errors.New("near x")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"code":"query","message":"查詢失敗","suggestion":"檢查語法","detail":"near x"}`
+	if string(b) != want {
+		t.Fatalf("got %s", b)
+	}
+}
