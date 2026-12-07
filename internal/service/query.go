@@ -170,6 +170,9 @@ type resultBuf struct {
 	rows  [][]any
 	total int64
 	done  bool
+	// stmt 與 ordinal 記錄這個結果集來自哪個語句的第幾個結果集（匯出時重新執行用）。
+	stmt    driver.Statement
+	ordinal int
 }
 
 // NewQueryService 建立服務。
@@ -633,6 +636,7 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 			sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "loopBegin", Text: "開始執行迴圈"})
 		}
 		for i := 0; i < repeat; i++ {
+			sink.stmt, sink.stmtSets = st, 0
 			err := w.sess.Execute(ctx, st, sink)
 			sink.finishResultSet()
 			if err == nil {
@@ -709,6 +713,8 @@ type runSink struct {
 	lineOffset int
 
 	index     int // 目前結果集索引；-1 表示沒有開啟中的結果集
+	stmt      driver.Statement
+	stmtSets  int // 目前語句已產生的結果集數
 	open      bool
 	lastEmit  time.Time
 	notified  bool // 是否已送出第一次列數事件
@@ -763,7 +769,8 @@ func (k *runSink) BeginResultSet(cols []driver.Column) {
 	}
 	k.finishResultSet()
 	k.r.mu.Lock()
-	k.r.results = append(k.r.results, &resultBuf{cols: cols})
+	k.r.results = append(k.r.results, &resultBuf{cols: cols, stmt: k.stmt, ordinal: k.stmtSets})
+	k.stmtSets++
 	k.index = len(k.r.results) - 1
 	k.r.mu.Unlock()
 	k.open, k.notified, k.capWarned = true, false, false

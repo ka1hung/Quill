@@ -98,6 +98,15 @@ export function ExecuteWithArgs(windowID: string, sqlText: string, baseLine: num
 }
 
 /**
+ * ExportResults 把一個結果集匯出成 CSV（或 Tab 分隔文字），回傳寫入的資料列數。
+ * 結果完整保留在記憶體時直接寫出；超過方格列數上限時，重新執行產生這個結果集的批次並串流寫檔，
+ * 不受上限限制。會修改資料的批次不重新執行（避免重複寫入）。
+ */
+export function ExportResults(windowID: string, runID: string, index: number, path: string): $CancellablePromise<number> {
+    return $Call.ByID(3996844165, windowID, runID, index, path);
+}
+
+/**
  * FetchRows 取得結果集 [offset, offset+limit) 的資料列（捲動時分段取用）。
  */
 export function FetchRows(windowID: string, runID: string, index: number, offset: number, limit: number): $CancellablePromise<(any[] | null)[] | null> {

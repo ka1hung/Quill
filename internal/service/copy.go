@@ -284,48 +284,80 @@ func (s *QueryService) SaveResults(windowID, runID string, index int, path strin
 		return driver.NewError(driver.CodeQuery, "找不到這個結果集。", "", fmt.Errorf("result index %d", index))
 	}
 	buf := r.results[index]
+	tw, err := createTableFile(path, buf.cols)
+	if err != nil {
+		return err
+	}
+	for _, row := range buf.rows {
+		tw.row(row)
+	}
+	return tw.close()
+}
+
+// tableFile 把結果集寫成檔案：.csv 以逗號分隔（必要時加引號），其他副檔名以 Tab 分隔；
+// UTF-8 含 BOM（Excel 才能正確顯示中文）、CRLF 換行、第一列為標頭。
+type tableFile struct {
+	path string
+	f    *os.File
+	bw   *bufio.Writer
+	csv  bool
+	rows int64
+}
+
+func createTableFile(path string, cols []driver.Column) (*tableFile, error) {
 	f, err := os.Create(path)
 	if err != nil {
-		return driver.NewError(driver.CodeFileNotFound, "無法建立檔案："+path, "請確認資料夾存在且有寫入權限。", err)
+		return nil, driver.NewError(driver.CodeFileNotFound, "無法建立檔案："+path, "請確認資料夾存在且有寫入權限。", err)
 	}
-	bw := bufio.NewWriter(f)
-	bw.WriteString("\xef\xbb\xbf")
-	csv := strings.EqualFold(fileExt(path), ".csv")
-	field := func(s string) string {
-		if !csv {
-			return s
-		}
-		if strings.ContainsAny(s, ",\"\r\n") {
-			return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-		}
-		return s
+	tw := &tableFile{path: path, f: f, bw: bufio.NewWriter(f), csv: strings.EqualFold(fileExt(path), ".csv")}
+	tw.bw.WriteString("\xef\xbb\xbf")
+	names := make([]any, len(cols))
+	for i, c := range cols {
+		names[i] = c.Name
 	}
-	sep := "\t"
-	if csv {
-		sep = ","
+	tw.write(names)
+	return tw, nil
+}
+
+func (tw *tableFile) field(s string) string {
+	if tw.csv && strings.ContainsAny(s, ",\"\r\n") {
+		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 	}
-	for j, c := range buf.cols {
+	return s
+}
+
+func (tw *tableFile) write(row []any) {
+	for j, v := range row {
 		if j > 0 {
-			bw.WriteString(sep)
-		}
-		bw.WriteString(field(c.Name))
-	}
-	bw.WriteString("\r\n")
-	for _, row := range buf.rows {
-		for j, v := range row {
-			if j > 0 {
-				bw.WriteString(sep)
+			if tw.csv {
+				tw.bw.WriteByte(',')
+			} else {
+				tw.bw.WriteByte('\t')
 			}
-			bw.WriteString(field(cellText(v)))
 		}
-		bw.WriteString("\r\n")
+		tw.bw.WriteString(tw.field(cellText(v)))
 	}
-	if err := bw.Flush(); err != nil {
-		f.Close()
-		return driver.NewError(driver.CodeFileNotFound, "寫入檔案時發生錯誤："+path, "", err)
+	tw.bw.WriteString("\r\n")
+}
+
+func (tw *tableFile) row(row []any) {
+	tw.write(row)
+	tw.rows++
+}
+
+// abort 關閉並刪除寫到一半的檔案（取消或失敗時）。
+func (tw *tableFile) abort() {
+	tw.f.Close()
+	os.Remove(tw.path)
+}
+
+func (tw *tableFile) close() error {
+	if err := tw.bw.Flush(); err != nil {
+		tw.f.Close()
+		return driver.NewError(driver.CodeFileNotFound, "寫入檔案時發生錯誤："+tw.path, "", err)
 	}
-	if err := f.Close(); err != nil {
-		return driver.NewError(driver.CodeFileNotFound, "寫入檔案時發生錯誤："+path, "", err)
+	if err := tw.f.Close(); err != nil {
+		return driver.NewError(driver.CodeFileNotFound, "寫入檔案時發生錯誤："+tw.path, "", err)
 	}
 	return nil
 }

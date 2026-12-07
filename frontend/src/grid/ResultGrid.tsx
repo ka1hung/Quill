@@ -16,7 +16,12 @@ import { palette, useColorScheme } from "../app/theme";
 import { useI18n } from "../i18n";
 import { formatCell, isBlob, isNumericType, type CellValue } from "./format";
 import { setProperties } from "../properties/store";
-import { Clipboard, Dialogs } from "@wailsio/runtime";
+import {
+  CancelError,
+  Clipboard,
+  Dialogs,
+  type CancellablePromise,
+} from "@wailsio/runtime";
 import { QueryService } from "../../bindings/quill/internal/service";
 import { ContextMenu, SEPARATOR, type MenuItem } from "../app/ContextMenu";
 import { useCommands, shortcutLabel } from "../keymap/keymap";
@@ -113,6 +118,8 @@ export function ResultGrid({
   const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
   const [menu, setMenu] = useState<{ x: number; y: number; cell: Item }>();
   const [focused, setFocused] = useState(false);
+  const [exporting, setExporting] = useState<CancellablePromise<number>>();
+  const [notice, setNotice] = useState<string>();
   const mouse = useRef({ x: 0, y: 0 });
 
   const columns: GridColumn[] = useMemo(
@@ -274,6 +281,31 @@ export function ResultGrid({
     }
   }, [runId, windowId, meta.index, onError, t]);
 
+  // 匯出 CSV：超過方格上限時由 Go 端重新執行並串流寫檔
+  const exportCsv = useCallback(async () => {
+    if (!runId || exporting) return;
+    try {
+      const path = await Dialogs.SaveFile({
+        Title: t("grid.exportTitle"),
+        Filename: "Results.csv",
+        Filters: [
+          { DisplayName: t("grid.csvFilter"), Pattern: "*.csv" },
+          { DisplayName: t("grid.txtFilter"), Pattern: "*.txt" },
+        ],
+      });
+      if (!path) return;
+      const p = QueryService.ExportResults(windowId, runId, meta.index, path);
+      setExporting(p);
+      const n = await p;
+      setNotice(t("grid.exported", { n, path }));
+      setTimeout(() => setNotice(undefined), 6000);
+    } catch (e) {
+      if (!(e instanceof CancelError)) onError?.(e);
+    } finally {
+      setExporting(undefined);
+    }
+  }, [runId, exporting, windowId, meta.index, onError, t]);
+
   useCommands(
     {
       "grid.copy": () => void copy("text"),
@@ -323,6 +355,11 @@ export function ResultGrid({
     },
     SEPARATOR,
     { label: t("grid.saveAs"), onClick: () => void saveAs() },
+    {
+      label: t("grid.exportCsv"),
+      onClick: () => void exportCsv(),
+      disabled: exporting !== undefined,
+    },
     SEPARATOR,
     {
       label: t("grid.copyAs"),
@@ -336,7 +373,7 @@ export function ResultGrid({
 
   return (
     <div
-      className="h-full w-full"
+      className="relative h-full w-full"
       data-keymap-context="grid"
       onFocus={() => setFocused(true)}
       onBlur={(e) => {
@@ -408,6 +445,23 @@ export function ResultGrid({
         smoothScrollY
         theme={theme}
       />
+      {(exporting || notice) && (
+        <div className="absolute right-2 bottom-2 z-10 flex items-center gap-2 border border-border bg-chrome px-2 py-1 text-[12px] shadow">
+          {exporting ? (
+            <>
+              <span>{t("grid.exporting")}</span>
+              <button
+                className="border border-border bg-surface px-2 hover:bg-surface-alt"
+                onClick={() => exporting.cancel()}
+              >
+                {t("dialog.cancel")}
+              </button>
+            </>
+          ) : (
+            <span>{notice}</span>
+          )}
+        </div>
+      )}
       {menu && (
         <ContextMenu
           items={menuItems}

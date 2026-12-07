@@ -77,6 +77,10 @@ func (s *Session) Split(sqlText string) []driver.Statement {
 	return splitter.Split(sqlText, splitter.MSSQL)
 }
 
+func (s *Session) HasWrites(sqlText string) bool {
+	return splitter.WriteKeyword(sqlText, splitter.MSSQL) != ""
+}
+
 func (s *Session) UnfilteredWrites(sqlText string) []driver.UnfilteredWrite {
 	return splitter.UnfilteredWrites(sqlText, splitter.MSSQL)
 }
