@@ -120,6 +120,8 @@ const (
 type Message struct {
 	Kind MessageKind `json:"kind"`
 	Text string      `json:"text"`
+	// Detail 是原始錯誤訊息（與 Text 不同時才提供），供「詳細資料」展開。
+	Detail string `json:"detail,omitempty"`
 	// RowsAffected 僅在 Kind == MsgRowsAffected 時有意義。
 	RowsAffected int64 `json:"rowsAffected,omitempty"`
 	// Line 是錯誤在原始指令碼中的行號（已加上 Statement.StartLine 換算），0 表示未知。

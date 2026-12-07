@@ -1,0 +1,450 @@
+// Package service 是綁定給前端（Wails）的服務層。只依賴 driver 介面，不判斷 driver 名稱。
+package service
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"quill/internal/driver"
+)
+
+// 事件名稱。前端以 Events.On 訂閱。
+const (
+	EventResultSet = "query:resultset"
+	EventRows      = "query:rows"
+	EventMessage   = "query:message"
+	EventDone      = "query:done"
+)
+
+const (
+	// DefaultMaxRows 是每個結果集保留在記憶體中的列數上限。
+	DefaultMaxRows = 100_000
+	// FirstBatchRows：累積到這個列數就先通知前端顯示，不等查詢結束。
+	FirstBatchRows = 1_000
+	// rowsEventInterval 是之後「列數增加」事件的最短間隔。
+	rowsEventInterval = 200 * time.Millisecond
+	// MaxFetchRows 是 FetchRows 單次最多回傳的列數。
+	MaxFetchRows = 5_000
+)
+
+// Emitter 把事件送到前端。正式環境包裝 Wails 的 app.Event.Emit，測試時可替換。
+type Emitter interface {
+	Emit(name string, data any)
+}
+
+// EmitterFunc 讓一般函式實作 Emitter。
+type EmitterFunc func(name string, data any)
+
+func (f EmitterFunc) Emit(name string, data any) { f(name, data) }
+
+// ResultSetEvent：一個新的結果集開始。
+type ResultSetEvent struct {
+	WindowID string          `json:"windowId"`
+	RunID    string          `json:"runId"`
+	Index    int             `json:"index"`
+	Columns  []driver.Column `json:"columns"`
+}
+
+// RowsEvent：結果集目前可取得的列數。Done 表示該結果集已讀完。
+type RowsEvent struct {
+	WindowID  string `json:"windowId"`
+	RunID     string `json:"runId"`
+	Index     int    `json:"index"`
+	Available int    `json:"available"` // 可用 FetchRows 取得的列數（不超過上限）
+	Total     int64  `json:"total"`     // 實際讀到的列數（可能超過上限）
+	Done      bool   `json:"done"`
+}
+
+// MessageEvent：訊息分頁的一則訊息。
+type MessageEvent struct {
+	WindowID string         `json:"windowId"`
+	RunID    string         `json:"runId"`
+	Message  driver.Message `json:"message"`
+}
+
+// DoneEvent：整次執行結束。
+type DoneEvent struct {
+	WindowID  string        `json:"windowId"`
+	RunID     string        `json:"runId"`
+	Elapsed   time.Duration `json:"elapsed"`
+	Canceled  bool          `json:"canceled"`
+	HasErrors bool          `json:"hasErrors"`
+	// RowCount 是所有結果集與影響列數的合計（狀態列「資料列數」）。
+	RowCount int64 `json:"rowCount"`
+}
+
+// ConnInfo 描述查詢視窗目前的連線，供分頁標題與狀態列使用。
+type ConnInfo struct {
+	WindowID string `json:"windowId"`
+	Driver   string `json:"driver"`
+	Server   string `json:"server"` // MSSQL 伺服器名稱或 SQLite 檔案路徑
+	User     string `json:"user,omitempty"`
+	Database string `json:"database"`
+	ReadOnly bool   `json:"readOnly"`
+}
+
+// QueryService 管理查詢視窗的連線與執行。
+type QueryService struct {
+	emit    Emitter
+	maxRows atomic.Int64
+	seq     atomic.Int64
+
+	mu      sync.Mutex
+	windows map[string]*window
+}
+
+type window struct {
+	id   string
+	sess driver.Session
+	info ConnInfo
+
+	mu     sync.Mutex
+	cancel context.CancelFunc // 執行中才有值
+	run    *run               // 最近一次執行（保留結果供 FetchRows）
+}
+
+type run struct {
+	id      string
+	mu      sync.RWMutex
+	results []*resultBuf
+}
+
+type resultBuf struct {
+	cols  []driver.Column
+	rows  [][]any
+	total int64
+	done  bool
+}
+
+// NewQueryService 建立服務。
+func NewQueryService(emit Emitter) *QueryService {
+	s := &QueryService{emit: emit, windows: map[string]*window{}}
+	s.maxRows.Store(DefaultMaxRows)
+	return s
+}
+
+// SetMaxRows 設定每個結果集保留的列數上限（設定畫面使用）。
+func (s *QueryService) SetMaxRows(n int) {
+	if n < FirstBatchRows {
+		n = FirstBatchRows
+	}
+	s.maxRows.Store(int64(n))
+}
+
+// MaxRows 回傳目前的列數上限。
+func (s *QueryService) MaxRows() int { return int(s.maxRows.Load()) }
+
+// Connect 為查詢視窗開啟連線；視窗原有的連線會先關閉。
+func (s *QueryService) Connect(ctx context.Context, windowID string, cfg driver.ConnConfig) (ConnInfo, error) {
+	sess, err := driver.Open(ctx, cfg)
+	if err != nil {
+		return ConnInfo{}, driver.AsUserError(err)
+	}
+	db, _ := sess.CurrentDatabase(ctx)
+	info := ConnInfo{WindowID: windowID, Driver: cfg.Driver, Database: db, ReadOnly: sess.ReadOnly(), User: cfg.User}
+	info.Server = cfg.Server
+	if info.Server == "" {
+		info.Server = cfg.FilePath
+	}
+
+	s.mu.Lock()
+	old := s.windows[windowID]
+	s.windows[windowID] = &window{id: windowID, sess: sess, info: info}
+	s.mu.Unlock()
+	if old != nil {
+		old.close()
+	}
+	return info, nil
+}
+
+// OpenFile 以 SQLite 檔案為查詢視窗開啟連線（拖曳檔案、檔案關聯使用）。
+func (s *QueryService) OpenFile(ctx context.Context, windowID, path string, readOnly bool) (ConnInfo, error) {
+	return s.Connect(ctx, windowID, driver.ConnConfig{Driver: "sqlite", FilePath: path, ReadOnly: readOnly})
+}
+
+// Disconnect 關閉查詢視窗的連線並釋放結果。
+func (s *QueryService) Disconnect(windowID string) {
+	s.mu.Lock()
+	w := s.windows[windowID]
+	delete(s.windows, windowID)
+	s.mu.Unlock()
+	if w != nil {
+		w.close()
+	}
+}
+
+// ServiceShutdown 關閉所有連線（Wails 在程式結束時呼叫，不會綁定給前端）。
+func (s *QueryService) ServiceShutdown() error {
+	s.mu.Lock()
+	ws := s.windows
+	s.windows = map[string]*window{}
+	s.mu.Unlock()
+	for _, w := range ws {
+		w.close()
+	}
+	return nil
+}
+
+func (w *window) close() {
+	w.mu.Lock()
+	if w.cancel != nil {
+		w.cancel()
+	}
+	w.run = nil
+	w.mu.Unlock()
+	w.sess.Close()
+}
+
+func (s *QueryService) window(windowID string) (*window, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w := s.windows[windowID]
+	if w == nil {
+		return nil, driver.NewError(driver.CodeQuery, "這個查詢視窗尚未連線。", "請先連接到伺服器或開啟 SQLite 檔案。", nil)
+	}
+	return w, nil
+}
+
+// Info 回傳查詢視窗目前的連線資訊。
+func (s *QueryService) Info(ctx context.Context, windowID string) (ConnInfo, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return ConnInfo{}, err
+	}
+	if db, err := w.sess.CurrentDatabase(ctx); err == nil {
+		w.mu.Lock()
+		w.info.Database = db
+		w.mu.Unlock()
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.info, nil
+}
+
+// Execute 在背景執行 SQL，立即回傳執行編號；結果以事件推送。
+// baseLine 是 sqlText 在編輯器中的起始行（執行選取範圍時），用來把錯誤行號對回編輯器。
+func (s *QueryService) Execute(windowID, sqlText string, baseLine int) (string, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return "", err
+	}
+	if baseLine < 1 {
+		baseLine = 1
+	}
+
+	w.mu.Lock()
+	if w.cancel != nil {
+		w.mu.Unlock()
+		return "", driver.NewError(driver.CodeQuery, "查詢正在執行中。", "請等待目前的查詢完成，或先取消執行查詢。", nil)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &run{id: strconv.FormatInt(s.seq.Add(1), 10)}
+	w.cancel = cancel
+	w.run = r // 釋放上一次的結果
+	w.mu.Unlock()
+
+	go s.execute(ctx, w, r, sqlText, baseLine)
+	return r.id, nil
+}
+
+// Cancel 取消查詢視窗正在執行的查詢；沒有執行中的查詢時不做任何事。
+func (s *QueryService) Cancel(windowID string) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return
+	}
+	w.mu.Lock()
+	if w.cancel != nil {
+		w.cancel()
+	}
+	w.mu.Unlock()
+}
+
+// FetchRows 取得結果集 [offset, offset+limit) 的資料列（捲動時分段取用）。
+func (s *QueryService) FetchRows(windowID, runID string, index, offset, limit int) ([][]any, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	r := w.run
+	w.mu.Unlock()
+	if r == nil || r.id != runID {
+		return nil, driver.NewError(driver.CodeQuery, "這份結果已經過期。", "請重新執行查詢。", nil)
+	}
+	if limit <= 0 || limit > MaxFetchRows {
+		limit = MaxFetchRows
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if index < 0 || index >= len(r.results) {
+		return nil, driver.NewError(driver.CodeQuery, "找不到這個結果集。", "", fmt.Errorf("result index %d", index))
+	}
+	rows := r.results[index].rows
+	if offset < 0 || offset >= len(rows) {
+		return [][]any{}, nil
+	}
+	end := min(offset+limit, len(rows))
+	out := make([][]any, end-offset)
+	copy(out, rows[offset:end])
+	return out, nil
+}
+
+func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText string, baseLine int) {
+	start := time.Now()
+	sink := &runSink{s: s, w: w, r: r, maxRows: int(s.maxRows.Load()), lineOffset: baseLine - 1, index: -1}
+	defer func() {
+		w.mu.Lock()
+		w.cancel = nil
+		w.mu.Unlock()
+	}()
+
+	canceled := false
+	for _, st := range w.sess.Split(sqlText) {
+		if ctx.Err() != nil {
+			canceled = true
+			break
+		}
+		repeat := max(st.Repeat, 1)
+		if repeat > 1 {
+			sink.Message(driver.Message{Kind: driver.MsgInfo, Text: "開始執行迴圈"})
+		}
+		for i := 0; i < repeat; i++ {
+			err := w.sess.Execute(ctx, st, sink)
+			sink.finishResultSet()
+			if err == nil {
+				continue
+			}
+			ue := driver.AsUserError(err)
+			if ue.Code == driver.CodeCanceled && ctx.Err() != nil {
+				canceled = true
+				break
+			}
+			msg := driver.Message{Kind: driver.MsgError, Text: ue.Message, Line: ue.Line}
+			if d := ue.Detail(); d != "" && d != ue.Message {
+				msg.Detail = d
+			}
+			if msg.Line == 0 {
+				msg.Line = st.StartLine
+			}
+			sink.Message(msg)
+		}
+		if canceled {
+			break
+		}
+		if repeat > 1 {
+			sink.Message(driver.Message{Kind: driver.MsgInfo, Text: fmt.Sprintf("批次執行已完成 %d 次。", repeat)})
+		}
+	}
+
+	if canceled {
+		sink.Message(driver.Message{Kind: driver.MsgError, Text: "使用者已取消查詢。"})
+	} else if sink.messages == 0 {
+		sink.Message(driver.Message{Kind: driver.MsgInfo, Text: "命令已順利完成。"})
+	}
+	sink.Message(driver.Message{Kind: driver.MsgInfo, Text: "完成時間: " + time.Now().Format("2006-01-02T15:04:05.0000000-07:00")})
+
+	s.emit.Emit(EventDone, DoneEvent{
+		WindowID:  w.id,
+		RunID:     r.id,
+		Elapsed:   time.Since(start),
+		Canceled:  canceled,
+		HasErrors: sink.errors > 0,
+		RowCount:  sink.rowCount,
+	})
+}
+
+// runSink 把 driver 的結果寫入 run 緩衝並推送事件。只在執行 goroutine 中使用。
+type runSink struct {
+	s          *QueryService
+	w          *window
+	r          *run
+	maxRows    int
+	lineOffset int
+
+	index     int // 目前結果集索引；-1 表示沒有開啟中的結果集
+	open      bool
+	lastEmit  time.Time
+	notified  bool // 是否已送出第一次列數事件
+	capWarned bool
+	messages  int
+	errors    int
+	rowCount  int64
+}
+
+func (k *runSink) BeginResultSet(cols []driver.Column) {
+	k.finishResultSet()
+	k.r.mu.Lock()
+	k.r.results = append(k.r.results, &resultBuf{cols: cols})
+	k.index = len(k.r.results) - 1
+	k.r.mu.Unlock()
+	k.open, k.notified, k.capWarned = true, false, false
+	k.s.emit.Emit(EventResultSet, ResultSetEvent{WindowID: k.w.id, RunID: k.r.id, Index: k.index, Columns: cols})
+}
+
+func (k *runSink) Rows(batch [][]any) {
+	if !k.open {
+		return
+	}
+	k.r.mu.Lock()
+	buf := k.r.results[k.index]
+	buf.total += int64(len(batch))
+	if room := k.maxRows - len(buf.rows); room > 0 {
+		if len(batch) > room {
+			batch = batch[:room]
+		}
+		buf.rows = append(buf.rows, batch...)
+	}
+	available, total := len(buf.rows), buf.total
+	k.r.mu.Unlock()
+
+	if total > int64(k.maxRows) && !k.capWarned {
+		k.capWarned = true
+		k.Message(driver.Message{Kind: driver.MsgWarning,
+			Text: fmt.Sprintf("結果超過 %d 列的顯示上限，只保留前 %d 列。如需全部資料請使用匯出。", k.maxRows, k.maxRows)})
+	}
+	now := time.Now()
+	if (!k.notified && available >= FirstBatchRows) || (k.notified && now.Sub(k.lastEmit) >= rowsEventInterval) {
+		k.notified, k.lastEmit = true, now
+		k.s.emit.Emit(EventRows, RowsEvent{WindowID: k.w.id, RunID: k.r.id, Index: k.index, Available: available, Total: total})
+	}
+}
+
+func (k *runSink) EndResultSet(rowCount int64) {
+	if !k.open {
+		return
+	}
+	k.finishResultSet()
+}
+
+// finishResultSet 結束開啟中的結果集並送出最終列數。
+func (k *runSink) finishResultSet() {
+	if !k.open {
+		return
+	}
+	k.open = false
+	k.r.mu.Lock()
+	buf := k.r.results[k.index]
+	buf.done = true
+	available, total := len(buf.rows), buf.total
+	k.r.mu.Unlock()
+	k.s.emit.Emit(EventRows, RowsEvent{WindowID: k.w.id, RunID: k.r.id, Index: k.index, Available: available, Total: total, Done: true})
+}
+
+func (k *runSink) Message(m driver.Message) {
+	k.messages++
+	switch m.Kind {
+	case driver.MsgError:
+		k.errors++
+	case driver.MsgRowsAffected:
+		k.rowCount += m.RowsAffected
+	}
+	if m.Line > 0 {
+		m.Line += k.lineOffset
+	}
+	k.s.emit.Emit(EventMessage, MessageEvent{WindowID: k.w.id, RunID: k.r.id, Message: m})
+}

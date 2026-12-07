@@ -103,8 +103,8 @@ type ResultSink interface {
 
 - [x] `driver/sqlite`：開檔（含 `mode=ro` 唯讀）、`busy_timeout` 預設 5000 ms、外鍵 PRAGMA
 - [x] `splitter`：SQLite 分號切句（略過字串、註解、CREATE TRIGGER 內的分號），附單元測試
-- [ ] `QueryService`：每個查詢視窗一個 goroutine + context；結果以 Wails 事件分批推送（先 1,000 列，捲動再取；上限預設 100,000 列，可設定）
-- [ ] 取消執行：cancel context
+- [x] `QueryService`：每個查詢視窗一個 goroutine + context；結果以 Wails 事件分批推送（先 1,000 列，捲動再取；上限預設 100,000 列，可設定）
+- [x] 取消執行：cancel context
 - [ ] 前端：查詢視窗（CodeMirror，語法高亮）、結果窗格（Glide Data Grid）、訊息分頁
 - [ ] 拖曳 .db 檔進視窗即開；macOS / Windows 檔案關聯雙擊開啟
 - [ ] 型別呈現：NULL 淡黃底、decimal 以字串傳遞、BLOB 顯示前 32 bytes 十六進位＋長度
