@@ -23,6 +23,12 @@ import { useI18n } from "../i18n";
 import { BASE_FONT_PX, nextZoom, wheelZoom } from "./zoom";
 import { extendBox, type BoxState } from "./box";
 import {
+  bookmarks,
+  clearBookmarks,
+  gotoBookmark,
+  toggleBookmark,
+} from "./bookmarks";
+import {
   changeCase,
   commentLines,
   selectedObject,
@@ -153,6 +159,7 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor(
       state: EditorState.create({
         doc: initialText,
         extensions: [
+          bookmarks(), // 放在最前面：書籤標記在行號左側（同 SSMS）
           basicSetup,
           keymap.of([indentWithTab]),
           baseTheme,
@@ -231,6 +238,10 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor(
       "editor.boxRight": () => moveBox(0, 1),
       "editor.comment": () => run((s) => commentLines(s)),
       "editor.uncomment": () => run((s) => uncommentLines(s)),
+      "editor.bookmarkToggle": () => run((s) => toggleBookmark(s)),
+      "editor.bookmarkNext": () => run((s) => gotoBookmark(s, 1) ?? {}),
+      "editor.bookmarkPrev": () => run((s) => gotoBookmark(s, -1) ?? {}),
+      "editor.bookmarkClear": () => run(() => clearBookmarks()),
       "editor.upper": () => run((s) => changeCase(s, true)),
       "editor.lower": () => run((s) => changeCase(s, false)),
       "editor.listMembers": () => view.current && startCompletion(view.current),
