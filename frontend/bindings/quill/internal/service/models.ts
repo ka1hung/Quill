@@ -162,6 +162,24 @@ export interface DoneEvent {
 }
 
 /**
+ * ExportRequest 是「匯出資料」的設定：每個資料表一個 CSV 檔，或 xlsx 一個工作表。
+ */
+export interface ExportRequest {
+    "tables": driver$0.ObjectRef[] | null;
+
+    /**
+     * csv 或 xlsx
+     */
+    "format": string;
+
+    /**
+     * Folder 是輸出資料夾（CSV）；Path 是輸出檔案（xlsx，所有資料表在同一個活頁簿）。
+     */
+    "folder"?: string;
+    "path"?: string;
+}
+
+/**
  * FilterCond 是一欄的篩選條件。值一律以參數傳入，不拼進 SQL。
  */
 export interface FilterCond {
@@ -198,6 +216,79 @@ export interface FilterRequest {
 export interface FilterSort {
     "column": string;
     "desc": boolean;
+}
+
+/**
+ * GenerateScriptsRequest 是「產生指令碼」的設定：依序產生所選物件的 CREATE。
+ */
+export interface GenerateScriptsRequest {
+    "objects": driver$0.ObjectRef[] | null;
+
+    /**
+     * DropFirst 在每個 CREATE 前加上 DROP（同 SSMS「編寫 DROP 和 CREATE 的指令碼」）。
+     */
+    "dropFirst": boolean;
+}
+
+/**
+ * ImportMapping 是一個來源欄位 → 目標資料行。
+ */
+export interface ImportMapping {
+    /**
+     * 來源欄位索引
+     */
+    "source": number;
+    "target": string;
+}
+
+/**
+ * ImportPreview 是匯入檔案的預覽（欄位對應用）。
+ */
+export interface ImportPreview {
+    "sheets"?: string[] | null;
+    "columns": string[] | null;
+
+    /**
+     * 前幾列
+     */
+    "rows": (string[] | null)[] | null;
+    "total": number;
+
+    /**
+     * CSV 的編碼：UTF-8 或 Big5
+     */
+    "encoding"?: string;
+}
+
+/**
+ * ImportRequest 是「匯入資料」的設定。
+ */
+export interface ImportRequest {
+    "source": ImportSource;
+    "table": driver$0.ObjectRef;
+
+    /**
+     * Create 建立新資料表（以文字欄位）；否則寫入現有資料表。
+     */
+    "create": boolean;
+    "mapping": ImportMapping[] | null;
+}
+
+/**
+ * ImportSource 描述要匯入的檔案（CSV／Tab 分隔文字／xlsx）。
+ */
+export interface ImportSource {
+    "path": string;
+
+    /**
+     * xlsx 的工作表；空白＝第一個
+     */
+    "sheet"?: string;
+
+    /**
+     * 第一列是欄位名稱
+     */
+    "hasHeader": boolean;
 }
 
 /**

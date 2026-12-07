@@ -12,6 +12,11 @@ export {
 } from "./models.js";
 
 export type {
+    BackupFile,
+    BackupHeader,
+    BackupOptions,
+    BackupPlan,
+    BackupSet,
     CatalogColumn,
     CatalogObject,
     Column,
@@ -26,6 +31,7 @@ export type {
     ObjectRef,
     Parameter,
     QueryOptions,
+    RestoreOptions,
     RowEdit,
     Statement,
     TableInfo,

@@ -26,6 +26,131 @@ export enum AuthMethod {
 };
 
 /**
+ * BackupFile 是備份檔內的一個資料庫檔案（還原時可改名與位置）。
+ */
+export interface BackupFile {
+    "logical": string;
+
+    /**
+     * 備份時的位置；還原時可改
+     */
+    "physical": string;
+
+    /**
+     * data、log
+     */
+    "type": string;
+    "size": number;
+}
+
+/**
+ * BackupHeader 是備份檔的內容摘要（還原對話框列出）。
+ */
+export interface BackupHeader {
+    "sets": BackupSet[] | null;
+
+    /**
+     * Position 是預設要還原的備份組（最新的完整或差異備份）。
+     */
+    "position": number;
+
+    /**
+     * Files 是該備份組的檔案；Physical 已換成建議的還原位置。
+     */
+    "files": BackupFile[] | null;
+
+    /**
+     * Exists 表示目標資料庫已存在（還原會覆蓋，需二次確認）。
+     */
+    "exists": boolean;
+}
+
+/**
+ * BackupOptions 是「備份資料庫」對話框的選項。
+ */
+export interface BackupOptions {
+    "database": string;
+    "path": string;
+
+    /**
+     * 差異備份（SQLite 不支援）
+     */
+    "differential": boolean;
+
+    /**
+     * 僅複製備份
+     */
+    "copyOnly": boolean;
+
+    /**
+     * 壓縮備份（Express 不支援）
+     */
+    "compression": boolean;
+
+    /**
+     * 覆寫現有的備份檔（MSSQL INIT；預設附加）
+     */
+    "overwrite": boolean;
+}
+
+/**
+ * BackupPlan 是開啟備份／還原對話框時先檢查的能力、權限與空間。
+ */
+export interface BackupPlan {
+    /**
+     * 路徑在伺服器上（MSSQL）；false＝本機（SQLite）
+     */
+    "serverSide": boolean;
+    "defaultPath": string;
+    "canCompress": boolean;
+    "canDifferential": boolean;
+
+    /**
+     * 目前登入有備份權限
+     */
+    "canBackup": boolean;
+
+    /**
+     * 目前登入有還原權限（唯讀連線一律 false）
+     */
+    "canRestore": boolean;
+
+    /**
+     * 估計的備份大小；-1＝未知
+     */
+    "sizeBytes": number;
+
+    /**
+     * 備份位置所在磁碟的可用空間；-1＝未知
+     */
+    "freeBytes": number;
+    "edition"?: string;
+}
+
+/**
+ * BackupSet 是備份檔中的一個備份組（同一個檔案可附加多次備份）。
+ */
+export interface BackupSet {
+    "position": number;
+
+    /**
+     * 備份的資料庫名稱
+     */
+    "database": string;
+
+    /**
+     * 備份完成時間（RFC 3339）
+     */
+    "finished": string;
+
+    /**
+     * full、differential、log
+     */
+    "kind": string;
+    "name"?: string;
+}
+
+/**
  * CatalogColumn 是 IntelliSense 用的資料行摘要。
  */
 export interface CatalogColumn {
@@ -440,6 +565,37 @@ export interface QueryOptions {
      * SET STATISTICS IO
      */
     "statisticsIO": boolean;
+}
+
+/**
+ * RestoreOptions 是「還原資料庫」對話框的選項。
+ */
+export interface RestoreOptions {
+    /**
+     * 還原成的資料庫名稱
+     */
+    "database": string;
+    "path": string;
+
+    /**
+     * Position 是要還原的備份組；差異備份會先自動還原同檔案中它之前最新的完整備份。
+     */
+    "position": number;
+
+    /**
+     * Move 是邏輯檔名 → 新的實體路徑（MSSQL WITH MOVE）。
+     */
+    "move"?: { [_ in string]?: string } | null;
+
+    /**
+     * Replace 允許覆蓋現有的資料庫（使用者已二次確認）。
+     */
+    "replace": boolean;
+
+    /**
+     * CloseConnections 先關閉目標資料庫的現有連線（SINGLE_USER WITH ROLLBACK IMMEDIATE）。
+     */
+    "closeConnections": boolean;
 }
 
 /**

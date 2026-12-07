@@ -335,7 +335,7 @@ export const ObjectExplorer = forwardRef<
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          items={buildMenu(menu.node, t, actions, () => refresh(menu.node), serverOf(menu.node)?.driver !== "sqlite")}
+          items={buildMenu(menu.node, t, actions, () => refresh(menu.node), serverOf(menu.node)?.driver !== "sqlite", serverOf(menu.node)?.readOnly)}
           onClose={() => {
             setMenu(undefined);
             list.current?.focus();

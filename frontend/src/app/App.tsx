@@ -17,6 +17,7 @@ import type { ExplorerActions } from "../explorer/menu";
 import type { TreeNode } from "../explorer/tree";
 import { ExecProcDialog, type ExecArgs } from "../explorer/ExecProcDialog";
 import { FindValueDialog } from "../explorer/FindValueDialog";
+import { TaskDialog, type TaskKind } from "../explorer/TaskDialogs";
 import { EditWindow } from "../edit/EditWindow";
 import { PropertiesPanel } from "../properties/PropertiesPanel";
 import { setProperties } from "../properties/store";
@@ -115,6 +116,11 @@ function Shell() {
   const [explorerWidth, setExplorerWidth] = useState(280);
   const explorer = useRef<ObjectExplorerHandle>(null);
   const [findValue, setFindValue] = useState<TreeNode>();
+  const [task, setTask] = useState<{
+    node: TreeNode;
+    kind: TaskKind;
+    local: boolean;
+  }>();
   const [execProc, setExecProc] = useState<{
     node: TreeNode;
     params: Parameter[];
@@ -587,6 +593,19 @@ function Shell() {
     },
     properties: (n) => showProperties(n),
     findValue: (n) => setFindValue(n),
+    task: (n, kind) => {
+      void ExplorerService.Servers()
+        .then((list) =>
+          setTask({
+            node: n,
+            kind,
+            local:
+              (list ?? []).find((x) => x.id === n.serverId)?.driver ===
+              "sqlite",
+          }),
+        )
+        .catch((e) => setError(toUserError(e)));
+    },
     disconnect: (n) => void ExplorerService.Disconnect(n.serverId),
     register: (n) =>
       setRegisterFrom({
@@ -961,6 +980,17 @@ function Shell() {
       ) : null}
       <UndoToast />
       <StatusBar snap={activeSnap} />
+      {task ? (
+        <TaskDialog
+          kind={task.kind}
+          serverId={task.node.serverId}
+          database={task.node.ref.database ?? task.node.ref.name ?? ""}
+          local={task.local}
+          onError={setError}
+          onClose={() => setTask(undefined)}
+          onScript={(text) => void openFromExplorer(task.node, text)}
+        />
+      ) : null}
       {findValue ? (
         <FindValueDialog
           serverId={findValue.serverId}

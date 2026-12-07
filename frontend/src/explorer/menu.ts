@@ -5,6 +5,7 @@ import {
 import type { TFunction } from "../i18n";
 import { SEPARATOR, type MenuItem } from "../app/ContextMenu";
 import type { TreeNode } from "./tree";
+import type { TaskKind } from "./TaskDialogs";
 
 export type ScriptTarget = "window" | "clipboard";
 
@@ -21,6 +22,8 @@ export interface ExplorerActions {
   register(n: TreeNode): void;
   /** 資料庫節點「找這個值在哪裡...」。 */
   findValue(n: TreeNode): void;
+  /** 資料庫節點「工作」子選單：備份、還原、匯入資料、匯出資料、產生指令碼。 */
+  task(n: TreeNode, kind: TaskKind): void;
 }
 
 /**
@@ -33,6 +36,7 @@ export function buildMenu(
   a: ExplorerActions,
   refresh: () => void,
   supportsAlter: boolean,
+  readOnly = false,
 ): MenuItem[] {
   const to = (kind: ScriptKind): MenuItem => ({
     label: t(`explorer.script.${kind}` as "explorer.script.create"),
@@ -73,6 +77,24 @@ export function buildMenu(
       return [
         { label: t("term.newQuery"), onClick: () => a.newQuery(n) },
         { label: t("findValue.menu"), onClick: () => a.findValue(n) },
+        SEPARATOR,
+        {
+          // 唯讀連線只開放備份、匯出資料、產生指令碼（Go 端也會擋寫入）
+          label: t("term.tasks"),
+          items: [
+            { label: t("term.backUp") + "...", onClick: () => a.task(n, "backup") },
+            {
+              label: t("term.restore"),
+              disabled: readOnly,
+              items: [{ label: t("task.restoreDb"), onClick: () => a.task(n, "restore") }],
+            },
+            SEPARATOR,
+            { label: t("term.generateScripts") + "...", onClick: () => a.task(n, "scripts") },
+            SEPARATOR,
+            { label: t("term.importData") + "...", disabled: readOnly, onClick: () => a.task(n, "import") },
+            { label: t("term.exportData") + "...", onClick: () => a.task(n, "export") },
+          ],
+        },
         SEPARATOR,
         refreshItem,
         props,

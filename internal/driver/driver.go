@@ -61,6 +61,22 @@ type Session interface {
 	Literal(v any) string
 	// EditScript 回傳變更對應的 SQL（只供預覽顯示，值以常值呈現；實際執行一律參數化）。
 	EditScript(e RowEdit) string
+	// 維護工具（資料庫右鍵 › 工作），見 maintenance.go。
+	// BackupPlan 檢查備份／還原的能力、權限與空間；path 不為空時以該路徑檢查可用空間。
+	BackupPlan(ctx context.Context, database, path string) (BackupPlan, error)
+	// BackupScript／RestoreScript 回傳對應的指令碼（對話框的「產生指令碼」；值以常值呈現，實際執行一律參數化）。
+	BackupScript(o BackupOptions) string
+	Backup(ctx context.Context, o BackupOptions, p Progress) error
+	// ReadBackup 讀出備份檔的備份組與檔案清單；database 是要還原成的名稱（判斷是否已存在、預設檔案位置）。
+	ReadBackup(ctx context.Context, path, database string, position int) (BackupHeader, error)
+	RestoreScript(o RestoreOptions) string
+	// Restore 還原資料庫；回傳補充說明（例如 SQLite 還原前自動備份的位置）。唯讀連線一律拒絕。
+	Restore(ctx context.Context, o RestoreOptions, p Progress) (string, error)
+	// InsertRows 在交易中批次寫入資料列（匯入資料）；任何一批失敗就整個回滾。唯讀連線一律拒絕。
+	InsertRows(ctx context.Context, table ObjectRef, columns []string, rows [][]any, progress func(done int)) (int64, error)
+	// CreateTableScript 回傳以文字欄位建立新資料表的 CREATE TABLE（匯入資料到新資料表）。
+	CreateTableScript(table ObjectRef, columns []string) string
+
 	ReadOnly() bool
 	Close() error
 }

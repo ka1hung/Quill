@@ -5,6 +5,7 @@ import * as AppService from "./appservice.js";
 import * as ConnectionService from "./connectionservice.js";
 import * as ExplorerService from "./explorerservice.js";
 import * as HistoryService from "./historyservice.js";
+import * as MaintenanceService from "./maintenanceservice.js";
 import * as PackService from "./packservice.js";
 import * as QueryService from "./queryservice.js";
 import * as RegisteredService from "./registeredservice.js";
@@ -13,6 +14,7 @@ export {
     ConnectionService,
     ExplorerService,
     HistoryService,
+    MaintenanceService,
     PackService,
     QueryService,
     RegisteredService
@@ -26,10 +28,16 @@ export type {
     DesignJoin,
     DesignTable,
     DoneEvent,
+    ExportRequest,
     FilterCond,
     FilterQuery,
     FilterRequest,
     FilterSort,
+    GenerateScriptsRequest,
+    ImportMapping,
+    ImportPreview,
+    ImportRequest,
+    ImportSource,
     MessageEvent,
     OpenFilesEvent,
     Pack,
