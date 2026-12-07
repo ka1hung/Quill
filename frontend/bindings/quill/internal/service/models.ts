@@ -82,6 +82,55 @@ export interface CopyRequest {
 }
 
 /**
+ * DesignColumn 是準則窗格的一列。
+ */
+export interface DesignColumn {
+    /**
+     * 資料表別名
+     */
+    "table": string;
+    "column": string;
+    "alias"?: string;
+    "output": boolean;
+
+    /**
+     * asc、desc
+     */
+    "sortType"?: string;
+    "sortOrder"?: number;
+
+    /**
+     * =、<>、>、>=、<、<=、LIKE、NOT LIKE、IS NULL、IS NOT NULL
+     */
+    "filterOp"?: string;
+
+    /**
+     * 篩選值（以常值寫入，數字不加引號）
+     */
+    "filter"?: string;
+}
+
+/**
+ * DesignJoin 是兩個資料表之間的關聯（拖線建立）。Type：inner、left（保留 Left 的所有資料列）、right、full。
+ */
+export interface DesignJoin {
+    "left": string;
+    "leftColumn": string;
+    "right": string;
+    "rightColumn": string;
+    "type": string;
+}
+
+/**
+ * DesignTable 是查詢設計工具中加入的資料表；Alias 在設計中唯一（同一資料表加兩次時為 T1、T2…）。
+ */
+export interface DesignTable {
+    "alias": string;
+    "schema"?: string;
+    "name": string;
+}
+
+/**
  * DoneEvent：整次執行結束。
  */
 export interface DoneEvent {
@@ -219,6 +268,16 @@ export interface PackQuery {
      * Columns 是結果欄位的中文名稱（欄名 → 顯示名稱）。
      */
     "columns"?: { [_ in string]?: string } | null;
+}
+
+/**
+ * QueryDesign 是查詢設計工具的內容。
+ */
+export interface QueryDesign {
+    "tables": DesignTable[] | null;
+    "joins"?: DesignJoin[] | null;
+    "columns"?: DesignColumn[] | null;
+    "distinct"?: boolean;
 }
 
 /**

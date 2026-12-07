@@ -61,6 +61,20 @@ export function Databases(windowID: string): $CancellablePromise<string[] | null
 }
 
 /**
+ * Describe 讀取查詢視窗目前資料庫中資料表的結構（查詢設計工具依外鍵自動建立關聯）。
+ */
+export function Describe(windowID: string, obj: driver$0.ObjectRef): $CancellablePromise<driver$0.TableInfo | null> {
+    return $Call.ByID(2566376490, windowID, obj);
+}
+
+/**
+ * DesignSQL 以查詢視窗連線的寫法（識別碼引用、常值）產生查詢設計工具的 SELECT。
+ */
+export function DesignSQL(windowID: string, d: $models.QueryDesign): $CancellablePromise<string> {
+    return $Call.ByID(3589881135, windowID, d);
+}
+
+/**
  * Disconnect 關閉查詢視窗的連線並釋放結果。
  */
 export function Disconnect(windowID: string): $CancellablePromise<void> {

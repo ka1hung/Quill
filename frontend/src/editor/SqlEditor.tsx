@@ -49,6 +49,8 @@ export interface SqlEditorHandle {
   /** Alt+F1 等指令的對象：選取文字，或游標所在的物件名稱。 */
   getSelectedObject(): string;
   setText(text: string): void;
+  /** 以文字取代目前的選取範圍（沒有選取時插入在游標處），例如查詢設計工具的結果。 */
+  replaceSelection(text: string): void;
   gotoLine(line: number): void;
   focus(): void;
 }
@@ -371,6 +373,22 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor(
       v.dispatch({
         changes: { from: 0, to: v.state.doc.length, insert: text },
       });
+    },
+    replaceSelection(text: string) {
+      const v = cur();
+      if (!v) return;
+      // 沒有選取、游標所在行已有文字時另起一行，免得接在註解或敘述後面。
+      const sel = v.state.selection.main;
+      let t = text;
+      if (sel.empty) {
+        const line = v.state.doc.lineAt(sel.head);
+        if (v.state.doc.sliceString(line.from, sel.head).trim() !== "")
+          t = "\n" + t;
+        if (v.state.doc.sliceString(sel.head, line.to).trim() !== "")
+          t = t + "\n";
+      }
+      v.dispatch(v.state.replaceSelection(t), { scrollIntoView: true });
+      v.focus();
     },
     gotoLine(line: number) {
       const v = cur();

@@ -22,6 +22,7 @@ import { ConfirmDialog } from "../app/ConfirmDialog";
 import type { WriteWarning } from "../../bindings/quill/internal/service";
 import { TemplateParamsDialog } from "../templates/TemplateParamsDialog";
 import { QueryOptionsDialog } from "./QueryOptionsDialog";
+import { QueryDesigner } from "../designer/QueryDesigner";
 import {
   applyTemplateParams,
   parseTemplateParams,
@@ -101,6 +102,8 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
     const [templateParams, setTemplateParams] = useState<TemplateParam[]>();
     /** 查詢選項對話框。 */
     const [showOptions, setShowOptions] = useState(false);
+    /** 查詢設計工具（Ctrl+Shift+Q）。 */
+    const [designing, setDesigning] = useState(false);
     /** 分割視窗（視窗 › 分割）。 */
     const [splitView, setSplitView] = useState(false);
     const guarded = async (text: string, baseLine: number) => {
@@ -216,6 +219,11 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
         },
         "file.saveAs": () => save(true),
         "window.split": () => setSplitView((v) => !v),
+        "query.designer": () => {
+          if (!model.getSnapshot().conn)
+            onNeedConnect?.(() => setDesigning(true));
+          else setDesigning(true);
+        },
         "query.options": () => {
           if (!model.getSnapshot().conn)
             onNeedConnect?.(() => setShowOptions(true));
@@ -312,6 +320,20 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
             }}
             onNo={() => setConfirmWrites(undefined)}
             defaultNo
+          />
+        ) : null}
+        {designing && conn ? (
+          <QueryDesigner
+            windowId={model.id}
+            catalog={catalog}
+            onCancel={() => {
+              setDesigning(false);
+              editor.current?.focus();
+            }}
+            onOk={(sql) => {
+              setDesigning(false);
+              editor.current?.replaceSelection(sql);
+            }}
           />
         ) : null}
         {showOptions && conn ? (
