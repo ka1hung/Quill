@@ -68,17 +68,6 @@ tasks:
       FORMAT: '{{.FORMAT | default "nsis"}}'
       INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
 
-  package:msi:
-    summary: "Packages the application as an MSI installer (requires WiX v5: dotnet tool install --global wix --version 5.0.2)"
-    dir: build/windows/msi
-    deps:
-      - task: build
-    cmds:
-      - wix build -arch x64 -d Version={{.MSI_VERSION}} -d ExePath="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" -o "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}-amd64.msi" Quill.wxs
-    vars:
-      # MSI 版本只能是數字（去掉 tag 的 v 前綴與 -beta 之類的後綴）
-      MSI_VERSION: '{{.QUILL_VERSION | default "0.1.0" | trimPrefix "v" | splitList "-" | first}}'
-
   generate:syso:
     summary: Generates Windows `.syso` file
     dir: build
