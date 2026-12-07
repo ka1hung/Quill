@@ -29,6 +29,8 @@ func main() {
 		Width:  1280,
 		Height: 800,
 		URL:    "/",
+		// 深淺色跟隨系統（macOS 預設即跟隨系統外觀）
+		Windows: application.WindowsWindow{Theme: application.SystemDefault},
 	})
 
 	if err := app.Run(); err != nil {

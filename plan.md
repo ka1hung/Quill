@@ -95,7 +95,7 @@ type ResultSink interface {
 - [x] GitHub Actions：push 時跑 `go test ./...` 與前端 lint／typecheck；打 `v*` tag 時產出 macOS Universal .app（包 .dmg）與 Windows .exe（可攜）＋ NSIS 安裝檔，上傳 Releases
 - [x] 建立 `internal/driver` 介面與共用型別
 - [x] 建立 i18n 骨架（zh-TW 為預設，en 為次要），用語依 `DESIGN_CONSTITUTION.md` 用語表
-- [ ] 深淺色主題跟隨系統
+- [x] 深淺色主題跟隨系統
 
 **驗收**：兩平台 CI 綠燈、產物可執行並顯示空白主視窗。
 
