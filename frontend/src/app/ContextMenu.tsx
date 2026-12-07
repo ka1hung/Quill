@@ -12,19 +12,45 @@ export interface MenuItem {
 /** 分隔線 */
 export const SEPARATOR: MenuItem = { label: "-" };
 
-function MenuList({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: number; onClose: () => void }) {
+/** 滑鼠停留多久自動展開／收合子選單（同 Windows 選單預設的 hover 延遲，略短）。 */
+const HOVER_DELAY = 250;
+
+function MenuList({
+  items,
+  x,
+  y,
+  onClose,
+  onEnter,
+}: {
+  items: MenuItem[];
+  x: number;
+  y: number;
+  onClose: () => void;
+  /** 滑鼠進入這個（子）選單：通知上層取消待執行的收合 */
+  onEnter?: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [open, setOpen] = useState<number>();
   const [active, setActive] = useState(-1);
   const [subPos, setSubPos] = useState({ x: 0, y: 0 });
+  // 延遲展開／收合：滑鼠斜向移往子選單時短暫經過其他項目，子選單不會被關掉
+  const timer = useRef<number | undefined>(undefined);
+  const cancelTimer = () => {
+    if (timer.current !== undefined) window.clearTimeout(timer.current);
+    timer.current = undefined;
+  };
+  useEffect(() => cancelTimer, []);
 
   // 超出視窗時往左／往上移
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    setPos({ x: Math.max(0, Math.min(x, window.innerWidth - r.width - 4)), y: Math.max(0, Math.min(y, window.innerHeight - r.height - 4)) });
+    setPos({
+      x: Math.max(0, Math.min(x, window.innerWidth - r.width - 4)),
+      y: Math.max(0, Math.min(y, window.innerHeight - r.height - 4)),
+    });
   }, [x, y]);
 
   useEffect(() => ref.current?.focus(), []);
@@ -33,6 +59,18 @@ function MenuList({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: n
     const r = el.getBoundingClientRect();
     setSubPos({ x: r.right - 2, y: r.top - 3 });
     setOpen(i);
+  };
+
+  const hover = (i: number, el: HTMLElement) => {
+    onEnter?.();
+    setActive(i);
+    const it = items[i];
+    cancelTimer();
+    if (i === open) return;
+    if (it.items && !it.disabled)
+      timer.current = window.setTimeout(() => openSub(i, el), HOVER_DELAY);
+    else if (open !== undefined)
+      timer.current = window.setTimeout(() => setOpen(undefined), HOVER_DELAY);
   };
 
   const activate = (i: number, el?: HTMLElement | null) => {
@@ -58,7 +96,8 @@ function MenuList({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: n
     };
     if (e.key === "ArrowDown") step(1);
     else if (e.key === "ArrowUp") step(-1);
-    else if (e.key === "Enter" || e.key === "ArrowRight") activate(active, ref.current?.children[active] as HTMLElement);
+    else if (e.key === "Enter" || e.key === "ArrowRight")
+      activate(active, ref.current?.children[active] as HTMLElement);
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -73,6 +112,7 @@ function MenuList({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: n
         className="fixed z-[60] min-w-52 border border-border bg-surface py-1 text-[13px] shadow-lg outline-none"
         style={{ left: pos.x, top: pos.y }}
         onKeyDown={onKeyDown}
+        onPointerEnter={() => onEnter?.()}
         onContextMenu={(e) => e.preventDefault()}
       >
         {items.map((it, i) =>
@@ -84,32 +124,64 @@ function MenuList({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: n
               role="menuitem"
               aria-disabled={it.disabled}
               className={`flex cursor-default items-center gap-6 px-6 py-1 ${it.disabled ? "text-fg-muted" : i === active || i === open ? "bg-selection" : ""}`}
-              onMouseEnter={(e) => {
-                setActive(i);
-                if (it.items) openSub(i, e.currentTarget);
-                else setOpen(undefined);
+              onPointerEnter={(e) => hover(i, e.currentTarget)}
+              onMouseEnter={(e) => hover(i, e.currentTarget)}
+              onPointerMove={(e) => {
+                if (active !== i) hover(i, e.currentTarget);
               }}
-              onClick={(e) => activate(i, e.currentTarget)}
+              onClick={(e) => {
+                cancelTimer();
+                activate(i, e.currentTarget);
+              }}
             >
               <span className="flex-1 whitespace-nowrap">{it.label}</span>
-              {it.shortcut ? <span className="text-fg-muted">{it.shortcut}</span> : null}
+              {it.shortcut ? (
+                <span className="text-fg-muted">{it.shortcut}</span>
+              ) : null}
               {it.items ? <span aria-hidden>›</span> : null}
             </div>
           ),
         )}
       </div>
-      {open !== undefined && items[open]?.items ? <MenuList items={items[open].items!} x={subPos.x} y={subPos.y} onClose={onClose} /> : null}
+      {open !== undefined && items[open]?.items ? (
+        <MenuList
+          key={open}
+          items={items[open].items!}
+          x={subPos.x}
+          y={subPos.y}
+          onClose={onClose}
+          onEnter={() => {
+            // 滑鼠已到子選單：保留子選單，並讓父項目維持選取
+            cancelTimer();
+            setActive(open);
+          }}
+        />
+      ) : null}
     </>
   );
 }
 
 /** 右鍵選單：點外面或 Esc 關閉。 */
-export function ContextMenu({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: number; onClose: () => void }) {
+export function ContextMenu({
+  items,
+  x,
+  y,
+  onClose,
+}: {
+  items: MenuItem[];
+  x: number;
+  y: number;
+  onClose: () => void;
+}) {
   useModal();
   useCommands({ "dialog.cancel": onClose });
   return (
     <>
-      <div className="fixed inset-0 z-[59]" onMouseDown={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())} />
+      <div
+        className="fixed inset-0 z-[59]"
+        onMouseDown={onClose}
+        onContextMenu={(e) => (e.preventDefault(), onClose())}
+      />
       <MenuList items={items} x={x} y={y} onClose={onClose} />
     </>
   );
