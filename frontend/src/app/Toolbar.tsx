@@ -52,6 +52,8 @@ export function Toolbar({ model, snap, onError }: Props) {
     "results.toText": () => setOutput("text"),
     "results.toFile": () => setOutput("file"),
     "toolbar.database": () => select.current?.focus(),
+    "query.clientStats": () => model?.toggleClientStats(),
+    "query.resetClientStats": () => model?.resetClientStats(),
   });
 
   const current = conn?.database ?? "";
@@ -92,6 +94,7 @@ export function Toolbar({ model, snap, onError }: Props) {
       <Btn cmd="results.toText" label={t("toolbar.resultsToText")} icon="🗒" pressed={output === "text"} iconOnly />
       <Btn cmd="results.toGrid" label={t("toolbar.resultsToGrid")} icon="▦" pressed={output === "grid"} iconOnly />
       <Btn cmd="results.toFile" label={t("toolbar.resultsToFile")} icon="💾" pressed={output === "file"} iconOnly />
+      <Btn cmd="query.clientStats" label={t("cmd.query.clientStats")} icon="⏱" pressed={!!snap?.clientStats} iconOnly />
     </div>
   );
 }

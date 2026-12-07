@@ -168,7 +168,7 @@ type ResultSink interface {
 - [x] 範本總管（Ctrl+Alt+T）＋ 指定範本參數值（Ctrl+Shift+M）
 - [x] 物件總管詳細資料（F7）：物件、資料列數、建立日期
 - [x] 書籤（Ctrl+K, Ctrl+K／Ctrl+K, Ctrl+N）
-- [ ] 包括用戶端統計資料（Shift+Alt+S）
+- [x] 包括用戶端統計資料（Shift+Alt+S）
 - [ ] 查詢選項（SET NOCOUNT、交易隔離等級、逾時），可存為連線預設
 - [ ] 分割查詢視窗
 - [ ] 查詢按鈕：載入查詢包（格式見附錄 B），使用者填表即執行；依系統打包

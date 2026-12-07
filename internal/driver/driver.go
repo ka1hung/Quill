@@ -48,6 +48,8 @@ type Session interface {
 	// ApplyEdit 在交易中套用「編輯前 200 個資料列」的一筆變更；影響列數 ≠ 1 時回滾並回傳 CodeConflict。
 	// 新增時回傳資料庫實際存入的那一列（含 IDENTITY 與預設值），其他操作回傳 nil。
 	ApplyEdit(ctx context.Context, e RowEdit) (map[string]any, error)
+	// CountVerbs 估計指令碼中 SELECT／INSERT／UPDATE／DELETE 語句的數目（用戶端統計資料）。
+	CountVerbs(sql string) VerbCounts
 	// HasWrites 判斷語句是否會修改資料或結構（匯出時重新執行前檢查，避免重複寫入）。
 	HasWrites(sql string) bool
 	// QuoteIdent 以該資料庫的寫法引用識別碼（[x] 或 "x"）。
@@ -59,6 +61,14 @@ type Session interface {
 	EditScript(e RowEdit) string
 	ReadOnly() bool
 	Close() error
+}
+
+// VerbCounts 是一段指令碼中各類語句的數目（用戶端統計資料）。
+type VerbCounts struct {
+	Select int `json:"select"`
+	Insert int `json:"insert"`
+	Update int `json:"update"`
+	Delete int `json:"delete"`
 }
 
 // ScriptKind 是指令碼的種類。

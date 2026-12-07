@@ -203,3 +203,18 @@ func TestNotConnected(t *testing.T) {
 		t.Fatalf("want user error, got %v", err)
 	}
 }
+
+func TestClientStats(t *testing.T) {
+	s, rec := setup(t)
+	_, done := runSQL(t, s, rec, "CREATE TABLE t(a INTEGER);\nINSERT INTO t VALUES (1),(2),(3);\nUPDATE t SET a = a + 1 WHERE a > 1;\nSELECT * FROM t;", 1)
+	st := done.Stats
+	if st.Verbs != (driver.VerbCounts{Select: 1, Insert: 1, Update: 1}) {
+		t.Fatalf("verbs %+v", st.Verbs)
+	}
+	if st.RowsAffected != 3+2 || st.RowsReturned != 3 || st.RoundTrips != 4 {
+		t.Fatalf("stats %+v", st)
+	}
+	if st.Total <= 0 || st.ServerWait+st.ClientProcessing != st.Total {
+		t.Fatalf("times %+v", st)
+	}
+}

@@ -9,6 +9,35 @@ import * as driver$0 from "../driver/models.js";
 import * as time$0 from "../../../time/models.js";
 
 /**
+ * ClientStats 是一次執行的用戶端統計資料（Shift+Alt+S，照 SSMS 能在用戶端量到的項目）。
+ */
+export interface ClientStats {
+    "verbs": driver$0.VerbCounts;
+
+    /**
+     * INSERT、DELETE 或 UPDATE 影響的資料列
+     */
+    "rowsAffected": number;
+
+    /**
+     * SELECT 傳回的資料列
+     */
+    "rowsReturned": number;
+
+    /**
+     * 用戶端與伺服器之間的往返次數（送出的批次數）
+     */
+    "roundTrips": number;
+
+    /**
+     * ServerWait 是送出批次後等到伺服器第一個回應的時間合計；ClientProcessing＝Total − ServerWait。
+     */
+    "serverWait": time$0.Duration;
+    "clientProcessing": time$0.Duration;
+    "total": time$0.Duration;
+}
+
+/**
  * ConnInfo 描述查詢視窗目前的連線，供分頁標題與狀態列使用。
  */
 export interface ConnInfo {
@@ -76,6 +105,11 @@ export interface DoneEvent {
      * TranCount 是執行後連線上未認可的交易數（狀態列顯示；關閉視窗時詢問是否認可）。
      */
     "tranCount": number;
+
+    /**
+     * Stats 是這次執行的用戶端統計資料（前端開啟「包括用戶端統計資料」時才顯示）。
+     */
+    "stats": ClientStats;
 }
 
 /**

@@ -85,6 +85,64 @@ type DoneEvent struct {
 	Database string `json:"database,omitempty"`
 	// TranCount 是執行後連線上未認可的交易數（狀態列顯示；關閉視窗時詢問是否認可）。
 	TranCount int `json:"tranCount"`
+	// Stats 是這次執行的用戶端統計資料（前端開啟「包括用戶端統計資料」時才顯示）。
+	Stats ClientStats `json:"stats"`
+}
+
+// ClientStats 是一次執行的用戶端統計資料（Shift+Alt+S，照 SSMS 能在用戶端量到的項目）。
+type ClientStats struct {
+	Verbs        driver.VerbCounts `json:"verbs"`
+	RowsAffected int64             `json:"rowsAffected"` // INSERT、DELETE 或 UPDATE 影響的資料列
+	RowsReturned int64             `json:"rowsReturned"` // SELECT 傳回的資料列
+	RoundTrips   int               `json:"roundTrips"`   // 用戶端與伺服器之間的往返次數（送出的批次數）
+	// ServerWait 是送出批次後等到伺服器第一個回應的時間合計；ClientProcessing＝Total − ServerWait。
+	ServerWait       time.Duration `json:"serverWait"`
+	ClientProcessing time.Duration `json:"clientProcessing"`
+	Total            time.Duration `json:"total"`
+}
+
+// statsSink 包住 runSink，量測伺服器回覆等候時間並區分 SELECT 傳回的列與 DML 影響的列。
+type statsSink struct {
+	driver.ResultSink
+	st       *ClientStats
+	start    time.Time
+	answered bool
+	afterSet bool // 剛結束一個結果集：緊接著的影響列數屬於該 SELECT
+}
+
+func (k *statsSink) begin() { k.start, k.answered, k.afterSet = time.Now(), false, false }
+
+func (k *statsSink) respond() {
+	if !k.answered {
+		k.answered = true
+		k.st.ServerWait += time.Since(k.start)
+	}
+}
+
+func (k *statsSink) end() {
+	k.respond()
+	k.st.RoundTrips++
+}
+
+func (k *statsSink) BeginResultSet(cols []driver.Column) {
+	k.respond()
+	k.afterSet = false
+	k.ResultSink.BeginResultSet(cols)
+}
+
+func (k *statsSink) EndResultSet(n int64) {
+	k.st.RowsReturned += n
+	k.afterSet = true
+	k.ResultSink.EndResultSet(n)
+}
+
+func (k *statsSink) Message(m driver.Message) {
+	k.respond()
+	if m.Kind == driver.MsgRowsAffected && !k.afterSet {
+		k.st.RowsAffected += m.RowsAffected
+	}
+	k.afterSet = false
+	k.ResultSink.Message(m)
 }
 
 // TextEvent：「結果到文字」目前可取得的行數。
@@ -625,6 +683,8 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 	defer finish()
 
 	canceled := false
+	stats := ClientStats{Verbs: w.sess.CountVerbs(sqlText)}
+	timed := &statsSink{ResultSink: sink, st: &stats}
 	for _, st := range w.sess.Split(sqlText) {
 		st.Args = args
 		if ctx.Err() != nil {
@@ -637,7 +697,9 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 		}
 		for i := 0; i < repeat; i++ {
 			sink.stmt, sink.stmtSets = st, 0
-			err := w.sess.Execute(ctx, st, sink)
+			timed.begin()
+			err := w.sess.Execute(ctx, st, timed)
+			timed.end()
 			sink.finishResultSet()
 			if err == nil {
 				continue
@@ -680,6 +742,8 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 	sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "completionTime", Args: []string{now}, Text: "完成時間: " + now})
 
 	elapsed := time.Since(start)
+	stats.Total = elapsed
+	stats.ClientProcessing = max(elapsed-stats.ServerWait, 0)
 	var dbName string
 	if db, err := w.sess.CurrentDatabase(context.WithoutCancel(ctx)); err == nil {
 		dbName = db
@@ -701,6 +765,7 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 		RowCount:  sink.rowCount,
 		Database:  dbName,
 		TranCount: tranCount,
+		Stats:     stats,
 	})
 }
 

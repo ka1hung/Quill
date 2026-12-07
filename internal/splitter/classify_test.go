@@ -1,6 +1,7 @@
 package splitter
 
 import (
+	"quill/internal/driver"
 	"strings"
 	"testing"
 )
@@ -87,6 +88,27 @@ func TestUnfilteredWrites(t *testing.T) {
 			if g.Verb != c.want[i].verb || strings.Join(g.Table, ".") != c.want[i].table {
 				t.Errorf("%q #%d: got %+v", c.sql, i, g)
 			}
+		}
+	}
+}
+
+func TestCountVerbs(t *testing.T) {
+	cases := []struct {
+		sql  string
+		want driver.VerbCounts
+	}{
+		{"SELECT 1; SELECT (SELECT 2)", driver.VerbCounts{Select: 2}},
+		{"INSERT INTO t SELECT * FROM s; UPDATE t SET a = 1", driver.VerbCounts{Insert: 1, Update: 1}},
+		{"SELECT 1 UNION ALL SELECT 2", driver.VerbCounts{Select: 1}},
+		{"DELETE FROM t WHERE id IN (SELECT id FROM s)\nSELECT 'DELETE'", driver.VerbCounts{Delete: 1, Select: 1}},
+		{"WITH x AS (SELECT 1 a) SELECT * FROM x", driver.VerbCounts{Select: 1}},
+		{"CREATE TABLE p (id int REFERENCES q(id) ON DELETE CASCADE)", driver.VerbCounts{}},
+		{"CREATE TRIGGER tr ON t AFTER INSERT AS SELECT 1", driver.VerbCounts{}},
+		{"-- SELECT\nUPDATE t SET a = 1 /* DELETE */", driver.VerbCounts{Update: 1}},
+	}
+	for _, c := range cases {
+		if got := CountVerbs(c.sql, MSSQL); got != c.want {
+			t.Errorf("%q: got %+v want %+v", c.sql, got, c.want)
 		}
 	}
 }

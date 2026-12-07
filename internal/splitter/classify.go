@@ -263,3 +263,82 @@ func unquote(s string) string {
 	}
 	return s
 }
+
+// CountVerbs 估計 SELECT／INSERT／UPDATE／DELETE 語句的數目：只看括號外的關鍵字；
+// INSERT … SELECT、UNION SELECT、ON DELETE、FOR UPDATE 不另計。CREATE／ALTER 程序、函數、觸發程序、檢視之後是主體，
+// 不再計算；其他 CREATE／ALTER（資料表、索引…）略過到下一個分號。
+func CountVerbs(sql string, d Dialect) driver.VerbCounts {
+	var c driver.VerbCounts
+	toks := Significant(Tokenize(sql, d))
+	depth := 0
+	prev := ""     // 上一個括號外的詞彙；語句開頭為空
+	lastVerb := "" // 目前語句的動詞（遇到分號清除）
+	skip := false  // 略過 DDL 直到分號
+	for i, t := range toks {
+		if t.Kind == TokPunct {
+			switch t.Text {
+			case "(":
+				depth++
+			case ")":
+				if depth > 0 {
+					depth--
+				}
+			case ";":
+				if depth == 0 {
+					lastVerb, prev, skip = "", "", false
+				}
+			}
+			continue
+		}
+		if t.Kind != TokWord || depth > 0 || skip {
+			continue
+		}
+		w := t.Upper()
+		switch w {
+		case "CREATE", "ALTER":
+			if lastVerb != "" && prev != "" {
+				break // 例如 UPDATE … SET alter = 1 的欄位名稱
+			}
+			obj := ""
+			for _, n := range toks[i+1:] {
+				if n.Kind != TokWord {
+					break
+				}
+				if u := n.Upper(); u != "OR" && u != "ALTER" && u != "TEMP" && u != "TEMPORARY" && u != "UNIQUE" &&
+					u != "CLUSTERED" && u != "NONCLUSTERED" && u != "IF" && u != "NOT" && u != "EXISTS" {
+					obj = u
+					break
+				}
+			}
+			switch obj {
+			case "PROC", "PROCEDURE", "FUNCTION", "TRIGGER", "VIEW":
+				return c
+			}
+			skip = true
+			continue
+		case "SELECT":
+			switch {
+			case prev == "UNION" || prev == "ALL" || prev == "EXCEPT" || prev == "INTERSECT":
+			case lastVerb == "INSERT" && prev != "":
+			default:
+				c.Select++
+				lastVerb = w
+			}
+		case "INSERT", "UPDATE", "DELETE":
+			if prev == "ON" || prev == "FOR" || prev == "OF" {
+				break
+			}
+			switch w {
+			case "INSERT":
+				c.Insert++
+			case "UPDATE":
+				c.Update++
+			case "DELETE":
+				c.Delete++
+			}
+			lastVerb = w
+		}
+		prev = w
+	}
+	return c
+}

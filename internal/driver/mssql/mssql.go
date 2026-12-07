@@ -63,6 +63,11 @@ func (Driver) Open(ctx context.Context, cfg driver.ConnConfig) (driver.Session, 
 }
 
 // Session 實作 driver.Session。查詢使用專屬連線（USE、交易、暫存表跨批次保留）；
+// CountVerbs 估計各類語句的數目（用戶端統計資料）。
+func (s *Session) CountVerbs(sqlText string) driver.VerbCounts {
+	return splitter.CountVerbs(sqlText, splitter.MSSQL)
+}
+
 // 物件總管使用連線池中的其他連線，不會被執行中的查詢卡住。
 type Session struct {
 	db       *sql.DB

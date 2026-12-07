@@ -26,5 +26,6 @@ export type {
     Parameter,
     RowEdit,
     Statement,
-    TableInfo
+    TableInfo,
+    VerbCounts
 } from "./models.js";

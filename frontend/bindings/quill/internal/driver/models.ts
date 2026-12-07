@@ -467,3 +467,13 @@ export interface TableInfo {
     "indexes"?: IndexInfo[] | null;
     "triggers"?: string[] | null;
 }
+
+/**
+ * VerbCounts 是一段指令碼中各類語句的數目（用戶端統計資料）。
+ */
+export interface VerbCounts {
+    "select": number;
+    "insert": number;
+    "update": number;
+    "delete": number;
+}

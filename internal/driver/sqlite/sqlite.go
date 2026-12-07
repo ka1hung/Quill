@@ -95,6 +95,11 @@ func (Driver) Open(ctx context.Context, cfg driver.ConnConfig) (driver.Session, 
 	return &Session{db: db, conn: conn, readOnly: cfg.ReadOnly, current: "main"}, nil
 }
 
+// CountVerbs 估計各類語句的數目（用戶端統計資料）。
+func (s *Session) CountVerbs(sqlText string) driver.VerbCounts {
+	return splitter.CountVerbs(sqlText, splitter.SQLite)
+}
+
 // Session 實作 driver.Session。
 type Session struct {
 	db       *sql.DB

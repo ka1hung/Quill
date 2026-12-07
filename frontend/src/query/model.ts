@@ -1,13 +1,21 @@
 import { Dialogs, Events } from "@wailsio/runtime";
 import { AppService, HistoryService, QueryService } from "../../bindings/quill/internal/service";
-import type { ConnInfo, DoneEvent, MessageEvent, ResultSetEvent, RowsEvent, TextEvent, TextLine } from "../../bindings/quill/internal/service";
+import type { ClientStats, ConnInfo, DoneEvent, MessageEvent, ResultSetEvent, RowsEvent, TextEvent, TextLine } from "../../bindings/quill/internal/service";
 import type { Column, Message, ObjectRef } from "../../bindings/quill/internal/driver/models";
 import type { FilterCond, FilterSort } from "../../bindings/quill/internal/service/models";
 import { toUserError, type UserError } from "../app/errors";
 import { RowCache, type Row } from "./rowCache";
 
 export type RunStatus = "idle" | "running" | "succeeded" | "failed" | "canceled";
-export type ResultsTab = "results" | "messages";
+export type ResultsTab = "results" | "messages" | "clientStats";
+
+/** 用戶端統計資料的一次試驗（最多保留 10 次，同 SSMS）。 */
+export interface StatsTrial {
+  at: number;
+  stats: ClientStats;
+}
+
+export const MAX_TRIALS = 10;
 /** 結果輸出方式：方格（Ctrl+D）、文字（Ctrl+T）、檔案（Ctrl+Shift+F）。 */
 export type ResultOutput = "grid" | "text" | "file";
 
@@ -49,6 +57,10 @@ export interface QuerySnapshot {
   filterable: boolean;
   /** 篩選列目前套用的條件與排序，以及產生的 SQL（可展開檢視）。 */
   filter: { conds: FilterCond[]; sort: FilterSort[]; sql?: string };
+  /** 包括用戶端統計資料（Shift+Alt+S，每個查詢視窗各自切換）。 */
+  clientStats: boolean;
+  /** 開啟後每次執行的統計資料，新的在前。 */
+  trials: StatsTrial[];
 }
 
 /** 訊息分頁最多保留的訊息數（避免大量 PRINT 撐爆記憶體）。 */
@@ -75,6 +87,8 @@ export class QueryModel {
     tranCount: 0,
     filterable: false,
     filter: { conds: [], sort: [] },
+    clientStats: false,
+    trials: [],
   };
   /** 篩選列的來源物件與原始語句。 */
   private source?: { ref: ObjectRef; text: string };
@@ -329,6 +343,15 @@ export class QueryModel {
     if (this.snap.status === "running") void QueryService.Cancel(this.id);
   }
 
+  toggleClientStats(): void {
+    this.set({ clientStats: !this.snap.clientStats });
+  }
+
+  /** 重設用戶端統計資料：清除已記錄的試驗。 */
+  resetClientStats(): void {
+    this.set({ trials: [] });
+  }
+
   setTab(tab: ResultsTab): void {
     this.set({ tab });
   }
@@ -407,7 +430,8 @@ export class QueryModel {
     const tab: ResultsTab = hasResults ? "results" : "messages";
     // 指令碼中的 USE 會切換目前資料庫（同 SSMS：可用的資料庫下拉跟著變）
     const conn = ev.database && this.snap.conn && ev.database !== this.snap.conn.database ? { ...this.snap.conn, database: ev.database } : this.snap.conn;
-    this.set({ status, elapsedNs: ev.elapsed, rowCount: ev.rowCount, tab, conn, tranCount: ev.tranCount });
+    const trials = this.snap.clientStats ? [{ at: Date.now(), stats: ev.stats }, ...this.snap.trials].slice(0, MAX_TRIALS) : this.snap.trials;
+    this.set({ status, elapsedNs: ev.elapsed, rowCount: ev.rowCount, tab, conn, tranCount: ev.tranCount, trials });
     if (conn !== this.snap.conn) this.scheduleDraft();
   }
 }

@@ -17,6 +17,7 @@ export {
 };
 
 export type {
+    ClientStats,
     ConnInfo,
     CopyRequest,
     DoneEvent,

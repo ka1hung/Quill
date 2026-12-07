@@ -4,6 +4,7 @@ import { MessagesList } from "./MessagesList";
 import { TextResults } from "./TextResults";
 import { useI18n } from "../i18n";
 import { FilterBar } from "./FilterBar";
+import { ClientStatsView } from "./ClientStatsView";
 import type { CellValue } from "../grid/format";
 import { useState } from "react";
 import type {
@@ -39,6 +40,7 @@ export function ResultsPane({
     !toFile && (hasResults || snap.status === "running")
       ? ["results", "messages"]
       : ["messages"];
+  if (snap.clientStats && snap.trials.length > 0) tabs.push("clientStats");
   const tab = tabs.includes(snap.tab) ? snap.tab : tabs[0];
 
   // 篩選列：記住最後一次結果的欄名（重新執行期間結果集暫時清空）
@@ -136,6 +138,8 @@ export function ResultsPane({
               ))}
             </div>
           )
+        ) : tab === "clientStats" ? (
+          <ClientStatsView trials={snap.trials} />
         ) : (
           <MessagesList messages={snap.messages} onGotoLine={onGotoLine} />
         )}
@@ -147,7 +151,11 @@ export function ResultsPane({
             onClick={() => onTab(k)}
             className={`border-r border-border px-3 py-0.5 ${k === tab ? "bg-surface font-semibold" : "text-fg-muted hover:bg-surface-alt"}`}
           >
-            {k === "results" ? t("term.results") : t("term.messages")}
+            {k === "results"
+              ? t("term.results")
+              : k === "messages"
+                ? t("term.messages")
+                : t("term.clientStatistics")}
           </button>
         ))}
       </div>
