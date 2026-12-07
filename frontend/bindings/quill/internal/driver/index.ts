@@ -19,6 +19,7 @@ export type {
     ColumnInfo,
     ConnConfig,
     ForeignKey,
+    Hint,
     IndexInfo,
     Message,
     $Object,

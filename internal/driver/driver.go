@@ -264,6 +264,8 @@ type Message struct {
 	Severity uint8         `json:"severity,omitempty"` // MSSQL 嚴重性（層級）
 	State    uint8         `json:"state,omitempty"`    // MSSQL 狀態
 	Elapsed  time.Duration `json:"elapsed,omitempty"`  // 語句耗時
+	// Hint 是錯誤的白話說明（顯示在原始訊息下方），沒有時為 nil。
+	Hint *Hint `json:"hint,omitempty"`
 }
 
 // ObjectKind 是物件總管節點的種類。

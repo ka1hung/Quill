@@ -216,6 +216,15 @@ export interface ForeignKey {
 }
 
 /**
+ * Hint 是錯誤的白話說明：前端以 i18n 鍵 `hint.<Code>` 顯示在原始錯誤訊息下方（Args 依序代入 {0}、{1}…）。
+ * 原始錯誤訊息（同 SSMS）照常顯示，白話說明只是額外補充，給不熟 SQL 的人看。
+ */
+export interface Hint {
+    "code": string;
+    "args"?: string[] | null;
+}
+
+/**
  * IndexInfo 是一個索引。
  */
 export interface IndexInfo {
@@ -272,6 +281,11 @@ export interface Message {
      * 語句耗時
      */
     "elapsed"?: time$0.Duration;
+
+    /**
+     * Hint 是錯誤的白話說明（顯示在原始訊息下方），沒有時為 nil。
+     */
+    "hint"?: Hint | null;
 }
 
 /**

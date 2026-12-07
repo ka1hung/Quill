@@ -253,6 +253,7 @@ func (s *Session) execErr(ctx context.Context, err error, st driver.Statement) e
 	var me mssqldb.Error
 	if errors.As(err, &me) {
 		ue := driver.NewError(driver.CodeQuery, me.Message, "", err)
+		ue.Hint = hintFor(me.Number, me.Message)
 		if me.LineNo > 0 {
 			ue.Line = st.StartLine + int(me.LineNo) - 1
 		}

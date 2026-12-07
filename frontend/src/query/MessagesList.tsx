@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Message } from "../../bindings/quill/internal/driver/models";
 import { formatDuration } from "../grid/format";
 import { lookup, useI18n } from "../i18n";
+import { hintText } from "../app/hint";
 
 /** 訊息文字：Go 端帶 code 時以 i18n 顯示，否則使用 Text。 */
 export function useMessageText() {
@@ -18,7 +19,8 @@ export function useMessageText() {
 }
 
 function MessageRow({ m, onGotoLine }: { m: Message; onGotoLine: (line: number) => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const hint = hintText(locale, m.hint);
   const text = useMessageText()(m);
   const [open, setOpen] = useState(false);
   const isError = m.kind === "error";
@@ -50,6 +52,7 @@ function MessageRow({ m, onGotoLine }: { m: Message; onGotoLine: (line: number) 
           {open ? <div className="ml-4 text-fg-muted">{m.detail}</div> : null}
         </>
       ) : null}
+      {hint ? <div className="my-0.5 border-l-2 border-accent pl-2 font-sans text-fg">{hint}</div> : null}
     </div>
   );
 }

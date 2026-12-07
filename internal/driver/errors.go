@@ -38,6 +38,7 @@ type Error struct {
 	Suggestion string // 建議的下一步（zh-TW），可為空
 	Err        error  // 原始錯誤
 	Line       int    // 錯誤所在的原始指令碼行號，0 表示未知
+	Hint       *Hint  // 白話說明（前端翻譯），沒有時為 nil
 }
 
 // MarshalJSON 讓 Wails 綁定把錯誤以結構化 JSON 傳給前端：
@@ -49,7 +50,8 @@ func (e *Error) MarshalJSON() ([]byte, error) {
 		Suggestion string    `json:"suggestion,omitempty"`
 		Detail     string    `json:"detail,omitempty"`
 		Line       int       `json:"line,omitempty"`
-	}{e.Code, e.Message, e.Suggestion, e.Detail(), e.Line})
+		Hint       *Hint     `json:"hint,omitempty"`
+	}{e.Code, e.Message, e.Suggestion, e.Detail(), e.Line, e.Hint})
 }
 
 func (e *Error) Error() string {

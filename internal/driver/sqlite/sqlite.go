@@ -331,7 +331,9 @@ func wrapErr(err error) *driver.Error {
 			return driver.NewError(driver.CodeNotADatabase, "這個檔案不是 SQLite 資料庫，或已損毀。",
 				"請確認選擇的是正確的資料庫檔案。", err)
 		}
-		return driver.NewError(driver.CodeQuery, se.Error(), "", err)
+		ue := driver.NewError(driver.CodeQuery, se.Error(), "", err)
+		ue.Hint = hintFor(se.Error())
+		return ue
 	}
 	return driver.AsUserError(err)
 }

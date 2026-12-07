@@ -94,6 +94,9 @@ func unsupportedVersion(err error) *driver.Error {
 // 行號換算為原始指令碼行號：語句起始行＋批次內行號－1。
 func serverMessage(e mssqldb.Error, kind driver.MessageKind, st driver.Statement) driver.Message {
 	m := driver.Message{Kind: kind, Text: e.Message, Number: e.Number, Severity: e.Class, State: e.State}
+	if kind == driver.MsgError {
+		m.Hint = hintFor(e.Number, e.Message)
+	}
 	if e.LineNo > 0 {
 		m.Line = st.StartLine + int(e.LineNo) - 1
 	}

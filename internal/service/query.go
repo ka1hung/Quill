@@ -759,7 +759,7 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 				canceled = true
 				break
 			}
-			msg := driver.Message{Kind: driver.MsgError, Text: ue.Message, Line: ue.Line}
+			msg := driver.Message{Kind: driver.MsgError, Text: ue.Message, Line: ue.Line, Hint: ue.Hint}
 			if d := ue.Detail(); d != "" && d != ue.Message {
 				msg.Detail = d
 			}
