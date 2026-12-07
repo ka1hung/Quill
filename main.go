@@ -10,6 +10,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"quill/internal/driver"
+	_ "quill/internal/driver/mssql"
 	_ "quill/internal/driver/sqlite"
 	"quill/internal/service"
 )

@@ -130,7 +130,8 @@ type Message struct {
 	// Line 是錯誤在原始指令碼中的行號（已加上 Statement.StartLine 換算），0 表示未知。
 	Line     int           `json:"line,omitempty"`
 	Number   int32         `json:"number,omitempty"`   // MSSQL 錯誤號碼
-	Severity uint8         `json:"severity,omitempty"` // MSSQL 嚴重性
+	Severity uint8         `json:"severity,omitempty"` // MSSQL 嚴重性（層級）
+	State    uint8         `json:"state,omitempty"`    // MSSQL 狀態
 	Elapsed  time.Duration `json:"elapsed,omitempty"`  // 語句耗時
 }
 
@@ -157,6 +158,7 @@ type FolderKind string
 
 const (
 	FolderDatabases       FolderKind = "databases"
+	FolderSystemDatabases FolderKind = "systemDatabases"
 	FolderTables          FolderKind = "tables"
 	FolderViews           FolderKind = "views"
 	FolderProgrammability FolderKind = "programmability"
