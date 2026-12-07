@@ -19,6 +19,8 @@ export interface ExplorerActions {
   disconnect(n: TreeNode): void;
   /** 伺服器節點「註冊…」：加入已註冊的伺服器。 */
   register(n: TreeNode): void;
+  /** 資料庫節點「找這個值在哪裡...」。 */
+  findValue(n: TreeNode): void;
 }
 
 /**
@@ -70,6 +72,7 @@ export function buildMenu(
     case ObjectKind.KindDatabase:
       return [
         { label: t("term.newQuery"), onClick: () => a.newQuery(n) },
+        { label: t("findValue.menu"), onClick: () => a.findValue(n) },
         SEPARATOR,
         refreshItem,
         props,

@@ -14,6 +14,7 @@ import { ScriptKind as SK } from "../../bindings/quill/internal/driver/models";
 import type { ExplorerActions } from "../explorer/menu";
 import type { TreeNode } from "../explorer/tree";
 import { ExecProcDialog, type ExecArgs } from "../explorer/ExecProcDialog";
+import { FindValueDialog } from "../explorer/FindValueDialog";
 import { EditWindow } from "../edit/EditWindow";
 import { PropertiesPanel } from "../properties/PropertiesPanel";
 import { setProperties } from "../properties/store";
@@ -111,6 +112,7 @@ function Shell() {
   const [showHistory, setShowHistory] = useState(false);
   const [explorerWidth, setExplorerWidth] = useState(280);
   const explorer = useRef<ObjectExplorerHandle>(null);
+  const [findValue, setFindValue] = useState<TreeNode>();
   const [execProc, setExecProc] = useState<{
     node: TreeNode;
     params: Parameter[];
@@ -536,6 +538,7 @@ function Shell() {
         .catch((e) => setError(toUserError(e)));
     },
     properties: (n) => showProperties(n),
+    findValue: (n) => setFindValue(n),
     disconnect: (n) => void ExplorerService.Disconnect(n.serverId),
     register: (n) =>
       setRegisterFrom({
@@ -907,6 +910,26 @@ function Shell() {
       ) : null}
       <UndoToast />
       <StatusBar snap={activeSnap} />
+      {findValue ? (
+        <FindValueDialog
+          serverId={findValue.serverId}
+          database={findValue.ref.database ?? findValue.ref.name ?? ""}
+          onError={setError}
+          onClose={() => setFindValue(undefined)}
+          onOpen={(hit, value, contains) => {
+            const node = findValue;
+            void ExplorerService.SearchScript(
+              node.serverId,
+              hit.table,
+              hit.column,
+              value,
+              contains,
+            )
+              .then((text) => openFromExplorer(node, text, {}))
+              .catch((e) => setError(toUserError(e)));
+          }}
+        />
+      ) : null}
       {execProc ? (
         <ExecProcDialog
           name={execProc.node.label}

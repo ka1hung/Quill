@@ -396,6 +396,41 @@ export interface SavedConnection {
 }
 
 /**
+ * SearchHit 是一個欄位中符合的資料列數。
+ */
+export interface SearchHit {
+    "column": string;
+    "count": number;
+}
+
+/**
+ * SearchPlanResult 是 SearchPlan 的結果。
+ */
+export interface SearchPlanResult {
+    "targets": SearchTarget[] | null;
+    "totalRows": number;
+
+    /**
+     * Large 表示資料量大，搜尋前應先警告使用者。
+     */
+    "large": boolean;
+}
+
+/**
+ * SearchTarget 是一個要搜尋的資料表與其文字欄位。
+ */
+export interface SearchTarget {
+    "table": driver$0.ObjectRef;
+    "label": string;
+    "columns": string[] | null;
+
+    /**
+     * 估計的資料列數；未知時為 nil
+     */
+    "rows"?: number | null;
+}
+
+/**
  * ServerNode 是物件總管最上層的一個伺服器（或 SQLite 檔案）。
  */
 export interface ServerNode {

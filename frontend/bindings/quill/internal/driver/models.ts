@@ -31,6 +31,11 @@ export enum AuthMethod {
 export interface CatalogColumn {
     "name": string;
     "type": string;
+
+    /**
+     * Text 表示可用 LIKE 搜尋的文字欄位（「找這個值在哪裡」）。
+     */
+    "text"?: boolean;
 }
 
 /**

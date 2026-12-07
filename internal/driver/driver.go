@@ -332,6 +332,8 @@ type CatalogObject struct {
 type CatalogColumn struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// Text 表示可用 LIKE 搜尋的文字欄位（「找這個值在哪裡」）。
+	Text bool `json:"text,omitempty"`
 }
 
 // Object 是物件總管中的一個節點。資料夾節點的顯示文字由前端依 Ref.Folder 翻譯。

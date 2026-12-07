@@ -84,6 +84,28 @@ export function Script(serverID: string, obj: driver$0.ObjectRef, kind: driver$0
 }
 
 /**
+ * SearchPlan 列出資料庫中有文字欄位的資料表（不含檢視，避免重複計算）與估計的資料列數。
+ */
+export function SearchPlan(serverID: string, database: string): $CancellablePromise<$models.SearchPlanResult> {
+    return $Call.ByID(2731234191, serverID, database);
+}
+
+/**
+ * SearchScript 產生列出符合資料列的 SELECT（開新查詢視窗執行；值以常值寫入，使用者看得到也能修改）。
+ */
+export function SearchScript(serverID: string, t: driver$0.ObjectRef, column: string, value: string, contains: boolean): $CancellablePromise<string> {
+    return $Call.ByID(4133530375, serverID, t, column, value, contains);
+}
+
+/**
+ * SearchTable 搜尋一個資料表的文字欄位，回傳有符合資料的欄位與列數。
+ * contains 為 false 時只找完全相同的值。
+ */
+export function SearchTable(serverID: string, t: $models.SearchTarget, value: string, contains: boolean): $CancellablePromise<$models.SearchHit[] | null> {
+    return $Call.ByID(688621264, serverID, t, value, contains);
+}
+
+/**
  * Servers 回傳物件總管中的伺服器（依加入順序）。
  */
 export function Servers(): $CancellablePromise<$models.ServerNode[] | null> {

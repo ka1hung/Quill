@@ -429,7 +429,7 @@ func (s *Session) Catalog(ctx context.Context, database string) ([]driver.Catalo
 		}
 		if col != "" {
 			last := &out[len(out)-1]
-			last.Columns = append(last.Columns, driver.CatalogColumn{Name: col, Type: colType})
+			last.Columns = append(last.Columns, driver.CatalogColumn{Name: col, Type: colType, Text: isText(colType)})
 		}
 	}
 	return out, rows.Err()
