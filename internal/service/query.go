@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"os/user"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -85,6 +86,7 @@ type ConnInfo struct {
 	User     string `json:"user,omitempty"`
 	Database string `json:"database"`
 	ReadOnly bool   `json:"readOnly"`
+	Color    string `json:"color,omitempty"` // 連線的「使用自訂色彩」
 }
 
 // QueryService 管理查詢視窗的連線與執行。
@@ -101,6 +103,7 @@ type window struct {
 	id   string
 	sess driver.Session
 	info ConnInfo
+	cfg  driver.ConnConfig // 新增查詢時沿用；密碼只在記憶體中
 
 	mu     sync.Mutex
 	cancel context.CancelFunc // 執行中才有值
@@ -140,12 +143,19 @@ func (s *QueryService) MaxRows() int { return int(s.maxRows.Load()) }
 
 // Connect 為查詢視窗開啟連線；視窗原有的連線會先關閉。
 func (s *QueryService) Connect(ctx context.Context, windowID string, cfg driver.ConnConfig) (ConnInfo, error) {
+	return s.connect(ctx, windowID, cfg, "")
+}
+
+func (s *QueryService) connect(ctx context.Context, windowID string, cfg driver.ConnConfig, color string) (ConnInfo, error) {
 	sess, err := driver.Open(ctx, cfg)
 	if err != nil {
 		return ConnInfo{}, driver.AsUserError(err)
 	}
 	db, _ := sess.CurrentDatabase(ctx)
-	info := ConnInfo{WindowID: windowID, Driver: cfg.Driver, Database: db, ReadOnly: sess.ReadOnly(), User: cfg.User}
+	info := ConnInfo{WindowID: windowID, Driver: cfg.Driver, Database: db, ReadOnly: sess.ReadOnly(), User: cfg.User, Color: color}
+	if info.User == "" && cfg.Auth == driver.AuthWindows {
+		info.User = osUserName()
+	}
 	info.Server = cfg.Server
 	if info.Server == "" {
 		info.Server = cfg.FilePath
@@ -153,12 +163,27 @@ func (s *QueryService) Connect(ctx context.Context, windowID string, cfg driver.
 
 	s.mu.Lock()
 	old := s.windows[windowID]
-	s.windows[windowID] = &window{id: windowID, sess: sess, info: info}
+	s.windows[windowID] = &window{id: windowID, sess: sess, info: info, cfg: cfg}
 	s.mu.Unlock()
 	if old != nil {
 		old.close()
 	}
 	return info, nil
+}
+
+// Duplicate 以來源查詢視窗的連線設定（含目前的資料庫）為另一個查詢視窗開新連線（「新增查詢」）。
+func (s *QueryService) Duplicate(ctx context.Context, fromWindowID, toWindowID string) (ConnInfo, error) {
+	w, err := s.window(fromWindowID)
+	if err != nil {
+		return ConnInfo{}, err
+	}
+	w.mu.Lock()
+	cfg, color := w.cfg, w.info.Color
+	w.mu.Unlock()
+	if db, err := w.sess.CurrentDatabase(ctx); err == nil && db != "" {
+		cfg.Database = db
+	}
+	return s.connect(ctx, toWindowID, cfg, color)
 }
 
 // OpenFile 以 SQLite 檔案為查詢視窗開啟連線（拖曳檔案、檔案關聯使用）。
@@ -448,4 +473,12 @@ func (k *runSink) Message(m driver.Message) {
 		m.Line += k.lineOffset
 	}
 	k.s.emit.Emit(EventMessage, MessageEvent{WindowID: k.w.id, RunID: k.r.id, Message: m})
+}
+
+// osUserName 回傳目前的作業系統帳號（Windows 為「網域\帳號」），用於 Windows 驗證時的狀態列與分頁標題。
+func osUserName() string {
+	if u, err := user.Current(); err == nil {
+		return u.Username
+	}
+	return ""
 }

@@ -40,6 +40,13 @@ export function Disconnect(windowID: string): $CancellablePromise<void> {
 }
 
 /**
+ * Duplicate 以來源查詢視窗的連線設定（含目前的資料庫）為另一個查詢視窗開新連線（「新增查詢」）。
+ */
+export function Duplicate(fromWindowID: string, toWindowID: string): $CancellablePromise<$models.ConnInfo> {
+    return $Call.ByID(1891809528, fromWindowID, toWindowID);
+}
+
+/**
  * Execute 在背景執行 SQL，立即回傳執行編號；結果以事件推送。
  * baseLine 是 sqlText 在編輯器中的起始行（執行選取範圍時），用來把錯誤行號對回編輯器。
  */

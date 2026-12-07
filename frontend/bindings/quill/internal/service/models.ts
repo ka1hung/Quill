@@ -22,6 +22,11 @@ export interface ConnInfo {
     "user"?: string;
     "database": string;
     "readOnly": boolean;
+
+    /**
+     * 連線的「使用自訂色彩」
+     */
+    "color"?: string;
 }
 
 /**
@@ -84,4 +89,34 @@ export interface RowsEvent {
      */
     "total": number;
     "done": boolean;
+}
+
+/**
+ * SavedConnection 是「連接到伺服器」下拉清單中的一筆連線。
+ */
+export interface SavedConnection {
+    "id": string;
+    "name": string;
+    "driver": string;
+    "server": string;
+    "filePath": string;
+    "auth": driver$0.AuthMethod;
+    "user": string;
+    "database": string;
+    "encrypt": driver$0.EncryptMode;
+    "trustServerCertificate": boolean;
+    "connectTimeoutSec": number;
+
+    /**
+     * 「使用自訂色彩」，空字串表示不用
+     */
+    "color": string;
+    "readOnly": boolean;
+    "rememberPassword": boolean;
+    "lastUsed": string;
+
+    /**
+     * HasPassword 表示系統認證管理員中存有密碼（對話框顯示「●●●●」，不回傳密碼本身）。
+     */
+    "hasPassword": boolean;
 }

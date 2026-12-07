@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
 	"log"
+	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -13,6 +16,7 @@ import (
 	_ "quill/internal/driver/mssql"
 	_ "quill/internal/driver/sqlite"
 	"quill/internal/service"
+	"quill/internal/store"
 )
 
 // 前端建置結果（frontend/dist）嵌入執行檔。
@@ -50,6 +54,8 @@ func main() {
 	})
 	query := service.NewQueryService(emitter)
 	appSvc := service.NewAppService(emitter)
+	st := openStore()
+	conns := service.NewConnectionService(st, query)
 
 	app = application.New(application.Options{
 		Name:        "Quill",
@@ -57,6 +63,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(query),
 			application.NewService(appSvc),
+			application.NewService(conns),
 		},
 		// 檔案關聯：雙擊 .db 等檔案開啟（Windows 由命令列參數、macOS 由系統事件傳入）
 		FileAssociations: service.SQLiteExtensions(),
@@ -103,4 +110,21 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// openStore 開啟本機設定資料庫；使用者設定資料夾無法寫入時改用暫存資料夾（設定不會保留，但程式可用）。
+func openStore() *store.Store {
+	ctx := context.Background()
+	if path, err := store.DefaultPath(); err == nil {
+		if st, err := store.Open(ctx, path); err == nil {
+			return st
+		} else {
+			log.Printf("本機設定資料庫無法開啟：%v", err)
+		}
+	}
+	st, err := store.Open(ctx, filepath.Join(os.TempDir(), "Quill", "quill.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return st
 }

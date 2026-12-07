@@ -121,7 +121,7 @@ type ResultSink interface {
 - [x] 型別：uniqueidentifier 轉標準 GUID 字串、datetime2 含毫秒、varchar 中文依定序解碼
 - [ ] 「連接到伺服器」對話框（照 SSMS）：伺服器類型（Database Engine／SQLite 檔案）、伺服器名稱、驗證、登入、密碼、記住密碼；「選項 >>」：連接到資料庫、加密、信任伺服器憑證、逾時、使用自訂色彩
 - [ ] 測試連線的白話診斷：連不到主機、SQL Browser 沒開、TLS 失敗、未開 SQL 驗證
-- [ ] 密碼存 go-keyring；連線清單存本機 SQLite（不含密碼）
+- [x] 密碼存 go-keyring；連線清單存本機 SQLite（不含密碼）
 - [x] 整合測試：`//go:build integration`，用 Docker `mcr.microsoft.com/mssql/server`
 
 **驗收**：能連公司內 MSSQL 與案場 SQLEXPRESS；跑含 GO 與多結果集的指令碼結果正確 → 發 v0.1，自己天天用。
