@@ -54,3 +54,33 @@ jobs:
 
       - name: go test
         run: go test ./...
+
+  mssql-integration:
+    runs-on: ubuntu-latest
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Quill_Test_1
+        ports:
+          - 1433:1433
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: 等待 SQL Server 就緒
+        run: |
+          for i in $(seq 1 60); do
+            (echo > /dev/tcp/localhost/1433) 2>/dev/null && sleep 10 && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: MSSQL 整合測試
+        env:
+          QUILL_MSSQL_PASSWORD: Quill_Test_1
+        run: go test -tags integration ./internal/...
