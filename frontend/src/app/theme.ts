@@ -70,15 +70,15 @@ const LIGHT: Palette = {
 };
 
 const DARK: Palette = {
-  surface: "#1e1e1e",
-  surfaceAlt: "#252526",
-  chrome: "#2d2d30",
-  border: "#3f3f46",
-  fg: "#d4d4d4",
-  fgMuted: "#9d9d9d",
+  surface: "#2b2d30",
+  surfaceAlt: "#313338",
+  chrome: "#3a3d42",
+  border: "#50535a",
+  fg: "#e0e2e6",
+  fgMuted: "#a9adb3",
   accent: "#3794ff",
-  selection: "#264f78",
-  nullBg: "#4b4b2a",
+  selection: "#2f5b88",
+  nullBg: "#5a5a34",
   keyword: "#569cd6",
   string: "#ce9178",
   comment: "#6a9955",

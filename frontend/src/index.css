@@ -6,15 +6,15 @@
 }
 
 @theme {
-  --color-surface: light-dark(#ffffff, #1e1e1e);
-  --color-surface-alt: light-dark(#f3f3f3, #252526);
-  --color-chrome: light-dark(#eeeef2, #2d2d30); /* 工具列、狀態列、分頁列 */
-  --color-border: light-dark(#cccedb, #3f3f46);
-  --color-fg: light-dark(#1e1e1e, #d4d4d4);
-  --color-fg-muted: light-dark(#6d6d6d, #9d9d9d);
+  --color-surface: light-dark(#ffffff, #2b2d30);
+  --color-surface-alt: light-dark(#f3f3f3, #313338);
+  --color-chrome: light-dark(#eeeef2, #3a3d42); /* 工具列、狀態列、分頁列 */
+  --color-border: light-dark(#cccedb, #50535a);
+  --color-fg: light-dark(#1e1e1e, #e0e2e6);
+  --color-fg-muted: light-dark(#6d6d6d, #a9adb3);
   --color-accent: light-dark(#007acc, #3794ff);
-  --color-selection: light-dark(#cce8ff, #264f78);
-  --color-null: light-dark(#ffffe1, #4b4b2a); /* NULL 淡黃底 */
+  --color-selection: light-dark(#cce8ff, #2f5b88);
+  --color-null: light-dark(#ffffe1, #5a5a34); /* NULL 淡黃底 */
   --color-danger: light-dark(#c42b1c, #f1707b);
 }
 
