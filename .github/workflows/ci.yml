@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CGO_ENABLED: "0"
+  # macOS 用 Wails 的 CGO-free 後端；其他平台無影響
+  GOFLAGS: -tags=purego
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 前端相依套件
+        working-directory: frontend
+        run: npm ci
+
+      - name: 前端 lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: 前端 typecheck
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: 前端測試
+        working-directory: frontend
+        run: npm test
+
+      - name: 前端建置（go:embed 需要 frontend/dist）
+        working-directory: frontend
+        run: npm run build
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./...

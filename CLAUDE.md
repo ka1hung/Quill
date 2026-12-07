@@ -16,7 +16,9 @@ Quill 是 SQLite + MSSQL 的跨平台（macOS + Windows）GUI 查詢工具，操
 - Go 測試：`go test ./...`
 - MSSQL 整合測試：`go test -tags integration ./...`（需要 Docker 的 `mcr.microsoft.com/mssql/server`）
 - 前端：在 `frontend/` 執行 `npm run lint`、`npm run typecheck`、`npm test`
-- 建置：`wails3 build`；一律 `CGO_ENABLED=0`
+- 建置：`wails3 build`；一律 `CGO_ENABLED=0`（Taskfile 已強制；macOS 自動加 `-tags purego`，用 Wails 的 CGO-free 後端）
+- macOS 上直接跑 `go test`／`go vet`／`go build` 時要加 `CGO_ENABLED=0 GOFLAGS=-tags=purego`（CI 已設定）
+- macOS Universal：`wails3 task darwin:package:universal`；Windows 安裝檔：`wails3 task windows:package`（需 NSIS）
 
 （實際指令若與 Wails v3 當時版本不同，以官方文件為準，並更新此段）
 
