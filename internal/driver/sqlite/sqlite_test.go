@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -101,8 +102,15 @@ func TestPragmas(t *testing.T) {
 }
 
 func TestDSN(t *testing.T) {
-	d := DSN(`C:\a b\x#y.db`, true, 0)
-	if !strings.HasPrefix(d, "file:///C:/a%20b/x%23y.db?") || !strings.Contains(d, "mode=ro") {
+	// 反斜線只在 Windows 是路徑分隔字元（macOS 上是合法檔名字元，不轉換）
+	if runtime.GOOS == "windows" {
+		d := DSN(`C:\a b\x#y.db`, true, 0)
+		if !strings.HasPrefix(d, "file:///C:/a%20b/x%23y.db?") || !strings.Contains(d, "mode=ro") {
+			t.Fatalf("dsn: %s", d)
+		}
+	}
+	if d := DSN("/a b/x#y.db", true, 0); !strings.HasPrefix(d, "file:///a%20b/x%23y.db?") ||
+		!strings.Contains(d, "mode=ro") {
 		t.Fatalf("dsn: %s", d)
 	}
 	if d := DSN("/tmp/x.db", false, 2*time.Second); !strings.HasPrefix(d, "file:///tmp/x.db?") ||
