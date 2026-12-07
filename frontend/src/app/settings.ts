@@ -1,13 +1,15 @@
 import { HistoryService } from "../../bindings/quill/internal/service";
 
 /** 本機開關設定（存在 localStorage，與連線設定無關）。 */
-export type BoolSetting = "cursorStatement" | "historySkipPassword";
+export type BoolSetting = "cursorStatement" | "historySkipPassword" | "autoUpdateCheck";
 
 const KEYS: Record<BoolSetting, { key: string; default: boolean }> = {
   // Ctrl+Shift+E 只執行游標所在語句（加值功能，可關閉）
   cursorStatement: { key: "quill.cursorStatement", default: true },
   // 查詢歷史不記錄含 PASSWORD 的語句（避免密碼落地）
   historySkipPassword: { key: "quill.historySkipPassword", default: true },
+  // 啟動時檢查 GitHub Releases 是否有新版（只通知，不自動安裝）
+  autoUpdateCheck: { key: "quill.autoUpdateCheck", default: true },
 };
 
 export function getSetting(name: BoolSetting): boolean {

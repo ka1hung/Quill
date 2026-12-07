@@ -10,6 +10,9 @@ permissions:
 env:
   # CGO_ENABLED=0 由 build/*/Taskfile.yml 強制設定
   WAILS_VERSION: v3.1.0
+  # 自動更新檢查：版本號與 GitHub repo 由 ldflags 注入（build/*/Taskfile.yml）
+  QUILL_VERSION: ${{ github.ref_name }}
+  QUILL_REPO: ${{ github.repository }}
 
 jobs:
   macos:

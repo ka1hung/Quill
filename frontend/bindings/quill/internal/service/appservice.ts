@@ -10,6 +10,24 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as update$0 from "../update/models.js";
+
+/**
+ * AppVersion 回傳目前的版本（開發建置為 dev）。
+ */
+export function AppVersion(): $CancellablePromise<string> {
+    return $Call.ByID(1645181505);
+}
+
+/**
+ * CheckUpdate 向 GitHub Releases 查詢是否有新版本（只查詢，不下載）。開發建置回傳 Enabled=false。
+ */
+export function CheckUpdate(): $CancellablePromise<update$0.Info> {
+    return $Call.ByID(2346013781);
+}
+
 /**
  * ConfirmQuit 前端確認完畢後結束程式。
  */

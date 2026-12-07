@@ -60,6 +60,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           label += `：${getSetting("cursorStatement") ? t("palette.on") : t("palette.off")}`;
         if (cmd === "settings.historySkipPassword")
           label += `：${getSetting("historySkipPassword") ? t("palette.on") : t("palette.off")}`;
+        if (cmd === "settings.autoUpdateCheck")
+          label += `：${getSetting("autoUpdateCheck") ? t("palette.on") : t("palette.off")}`;
         return {
           cmd,
           label,
@@ -86,6 +88,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     }
     if (cmd === "settings.historySkipPassword") {
       setHistorySkipPassword(!getSetting("historySkipPassword"));
+      return;
+    }
+    if (cmd === "settings.autoUpdateCheck") {
+      setSetting("autoUpdateCheck", !getSetting("autoUpdateCheck"));
       return;
     }
     prevFocus.current?.focus();

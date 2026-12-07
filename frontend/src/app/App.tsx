@@ -50,6 +50,7 @@ import { ErrorDialog } from "./ErrorDialog";
 import { syncHistorySettings } from "./settings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { UndoToast } from "./UndoToast";
+import { UpdateNotice } from "./UpdateNotice";
 import { TemplateBrowser } from "../templates/TemplateBrowser";
 import { DetailsView } from "../explorer/DetailsView";
 import { PackPanel } from "../packs/PackPanel";
@@ -1006,6 +1007,7 @@ function Shell() {
         />
       ) : null}
       <UndoToast />
+      <UpdateNotice />
       <StatusBar snap={activeSnap} />
       {task ? (
         <TaskDialog

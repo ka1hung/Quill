@@ -13,6 +13,7 @@ import (
 	"golang.org/x/text/encoding/unicode"
 
 	"quill/internal/driver"
+	"quill/internal/update"
 )
 
 // EventOpenFiles 通知前端開啟檔案（拖曳、檔案關聯、第二個執行個體）。
@@ -157,4 +158,16 @@ func DecodeText(b []byte) string {
 		return string(s)
 	}
 	return string(b)
+}
+
+// AppVersion 回傳目前的版本（開發建置為 dev）。
+func (a *AppService) AppVersion() string { return update.Version }
+
+// CheckUpdate 向 GitHub Releases 查詢是否有新版本（只查詢，不下載）。開發建置回傳 Enabled=false。
+func (a *AppService) CheckUpdate(ctx context.Context) (update.Info, error) {
+	info, err := update.Check(ctx)
+	if err != nil {
+		return info, driver.NewError(driver.CodeUnknown, "無法檢查更新。", "請確認可以連上網際網路（github.com），稍後再試。", err)
+	}
+	return info, nil
 }

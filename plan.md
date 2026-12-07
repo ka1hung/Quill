@@ -181,7 +181,7 @@ type ResultSink interface {
 - [x] 匯出 xlsx（sheetio）、JSON
 - [x] 表結構檢視（欄位、索引、外鍵、觸發程序）
 - [x] 連線設定匯出／匯入（不含密碼）
-- [ ] 自動更新檢查（GitHub Releases）
+- [x] 自動更新檢查（GitHub Releases）
 
 ## 之後再評估（P2）
 
