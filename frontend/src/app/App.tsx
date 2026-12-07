@@ -19,6 +19,7 @@ import { Toolbar } from "./Toolbar";
 import { StatusBar } from "./StatusBar";
 import { ErrorDialog } from "./ErrorDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { CommandPalette } from "./CommandPalette";
 import { ConnectDialog } from "./ConnectDialog";
 import { toUserError, type UserError } from "./errors";
 
@@ -62,6 +63,7 @@ function Shell() {
   // 「連接到伺服器」對話框：連線給哪個查詢視窗、連上後要做什麼
   const [showExplorer, setShowExplorer] = useState(true);
   const [showProps, setShowProps] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const [explorerWidth, setExplorerWidth] = useState(280);
   const explorer = useRef<ObjectExplorerHandle>(null);
   const [execProc, setExecProc] = useState<{ node: TreeNode; params: Parameter[] }>();
@@ -256,6 +258,7 @@ function Shell() {
   }, [openPaths, t]);
 
   useCommands({ "query.new": () => void newQuery(),
+    "palette.open": () => setShowPalette(true),
     "tab.close": () => {
       const id = activeRef.current?.model.id;
       if (id) closeTab(id);
@@ -391,6 +394,7 @@ function Shell() {
           onCancel={() => setConnectFor(undefined)}
         />
       ) : null}
+      {showPalette ? <CommandPalette onClose={() => setShowPalette(false)} /> : null}
       {askSave ? (
         <ConfirmDialog
           message={t("file.saveChanges")}

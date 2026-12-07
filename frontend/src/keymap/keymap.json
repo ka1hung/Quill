@@ -32,6 +32,8 @@
   "query.spHelp": { "win": ["Alt+F1"] },
   "query.spWho": { "win": ["Ctrl+1"] },
   "query.spLock": { "win": ["Ctrl+2"] },
+  "palette.open": { "win": ["Ctrl+Q"], "mac": ["Cmd+Shift+P"] },
+  "settings.macCtrl": { "win": [] },
   "tab.close": { "win": ["Ctrl+F4"], "mac": ["Cmd+W", "Ctrl+F4"] },
   "dialog.cancel": { "win": ["Escape"] }
 }
