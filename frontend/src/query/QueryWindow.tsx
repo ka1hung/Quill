@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 import { SqlEditor, type SqlEditorHandle } from "../editor/SqlEditor";
 import { ResultsPane } from "./ResultsPane";
 import type { QueryModel } from "./model";
@@ -16,10 +16,11 @@ interface Props {
   initialText?: string;
   /** 尚未連線時按執行：開啟「連接到伺服器」，連線後再執行（同 SSMS）。 */
   onNeedConnect?: (then: () => void) => void;
+  onError?: (e: unknown) => void;
 }
 
 /** 查詢視窗：上方編輯器、下方結果窗格，中間可拖曳調整高度。 */
-export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWindow({ model, active, initialText, onNeedConnect }, ref) {
+export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWindow({ model, active, initialText, onNeedConnect, onError }, ref) {
   const { t } = useI18n();
   const snap = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const editor = useRef<SqlEditorHandle>(null);
@@ -38,6 +39,19 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
     void model.execute(text, baseLine, undefined, t("toolbar.saveResults"));
   };
 
+  useEffect(() => {
+    model.baseline(initialText ?? "");
+    model.textSource = () => editor.current?.getText() ?? "";
+    return () => {
+      model.textSource = undefined;
+    };
+  }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = (saveAs: boolean) =>
+    void model
+      .save(t("file.saveTitle"), t("tab.untitled", { n: model.number }), t("file.filterSQL"), saveAs)
+      .catch((e: unknown) => onError?.(e));
+
   useImperativeHandle(ref, () => ({ execute, setText: (s: string) => editor.current?.setText(s) }));
 
   useCommands(
@@ -45,6 +59,8 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
       "query.execute": execute,
       "query.cancel": () => model.cancel(),
       "results.toggle": () => model.toggleResults(),
+      "file.save": () => save(false),
+      "file.saveAs": () => save(true),
     },
     active,
   );
@@ -66,7 +82,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
   return (
     <div ref={container} className={`flex h-full min-h-0 flex-col ${active ? "" : "hidden"}`}>
       <div className="min-h-0" style={{ flex: showResults ? `0 0 ${split * 100}%` : "1 1 auto" }}>
-        <SqlEditor ref={editor} dialect={model.dialect} initialText={initialText} />
+        <SqlEditor ref={editor} dialect={model.dialect} initialText={initialText} onChange={(s) => model.textChanged(s)} />
       </div>
       {showResults ? (
         <>

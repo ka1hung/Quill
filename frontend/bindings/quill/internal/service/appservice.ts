@@ -38,3 +38,11 @@ export function ReadTextFile(path: string): $CancellablePromise<string> {
 export function TakePendingFiles(): $CancellablePromise<string[] | null> {
     return $Call.ByID(3556907233);
 }
+
+/**
+ * WriteTextFile 儲存 .sql 指令碼：UTF-8 含 BOM、CRLF 換行（SSMS 可直接開啟，中文不會變亂碼）。
+ * 先寫暫存檔再改名，避免寫到一半失敗時毀掉原檔。
+ */
+export function WriteTextFile(path: string, text: string): $CancellablePromise<void> {
+    return $Call.ByID(3538641738, path, text);
+}

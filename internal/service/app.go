@@ -106,6 +106,24 @@ func (a *AppService) ReadTextFile(ctx context.Context, path string) (string, err
 	return DecodeText(b), nil
 }
 
+// WriteTextFile 儲存 .sql 指令碼：UTF-8 含 BOM、CRLF 換行（SSMS 可直接開啟，中文不會變亂碼）。
+// 先寫暫存檔再改名，避免寫到一半失敗時毀掉原檔。
+func (a *AppService) WriteTextFile(ctx context.Context, path, text string) error {
+	if path == "" {
+		return driver.NewError(driver.CodeFileNotFound, "請指定要儲存的檔案。", "", nil)
+	}
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
+	tmp := path + ".quill-tmp"
+	if err := os.WriteFile(tmp, append([]byte("\xef\xbb\xbf"), text...), 0o644); err != nil {
+		return driver.NewError(driver.CodeFileNotFound, "無法儲存檔案："+path, "請確認資料夾存在且有寫入權限。", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return driver.NewError(driver.CodeFileNotFound, "無法儲存檔案："+path, "檔案可能被其他程式開啟或設為唯讀。", err)
+	}
+	return nil
+}
+
 // DecodeText 把檔案內容轉為字串（見 ReadTextFile）。
 func DecodeText(b []byte) string {
 	switch {

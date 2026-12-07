@@ -85,6 +85,8 @@ const zhTW = {
   "file.filterSQLite": "SQLite 資料庫",
   "file.filterSQL": "SQL 指令碼",
   "file.filterAll": "所有檔案",
+  "file.saveTitle": "另存新檔",
+  "file.saveChanges": "要儲存對下列項目的變更嗎？",
   "file.dropHint": "把 SQLite 檔案拖曳到這裡即可開啟",
   "empty.title": "開啟 SQLite 檔案或連接到伺服器即可開始查詢",
 

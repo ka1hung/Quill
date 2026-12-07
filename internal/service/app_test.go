@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -53,5 +54,23 @@ func TestDecodeText(t *testing.T) {
 		if got := DecodeText(in); got != want {
 			t.Errorf("%s: got %q", name, got)
 		}
+	}
+}
+
+func TestWriteTextFile(t *testing.T) {
+	a := NewAppService(newRecorder())
+	p := filepath.Join(t.TempDir(), "q.sql")
+	if err := a.WriteTextFile(context.Background(), p, "SELECT 1;\n-- 中文\r\nGO"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	if string(b) != "\xef\xbb\xbfSELECT 1;\r\n-- 中文\r\nGO" {
+		t.Fatalf("got %q", b)
+	}
+	if got, _ := a.ReadTextFile(context.Background(), p); got != "SELECT 1;\r\n-- 中文\r\nGO" {
+		t.Fatalf("round trip %q", got)
+	}
+	if err := a.WriteTextFile(context.Background(), filepath.Join(p, "x", "y.sql"), "x"); err == nil {
+		t.Fatal("want error for bad path")
 	}
 }

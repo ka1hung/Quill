@@ -82,6 +82,8 @@ const en: Messages = {
   "file.filterSQLite": "SQLite database",
   "file.filterSQL": "SQL script",
   "file.filterAll": "All files",
+  "file.saveTitle": "Save File As",
+  "file.saveChanges": "Save changes to the following items?",
   "file.dropHint": "Drop a SQLite file here to open it",
   "empty.title": "Open a SQLite file or connect to a server to start querying",
 

@@ -4,6 +4,8 @@
   "query.cancel": { "win": ["Alt+Pause"], "mac": ["Cmd+.", "Alt+Pause"] },
   "query.new": { "win": ["Ctrl+N"] },
   "file.open": { "win": ["Ctrl+O"] },
+  "file.save": { "win": ["Ctrl+S"] },
+  "file.saveAs": { "win": [] },
   "results.toggle": { "win": ["Ctrl+R"] },
   "results.toGrid": { "win": ["Ctrl+D"] },
   "results.toText": { "win": ["Ctrl+T"] },

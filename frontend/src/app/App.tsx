@@ -18,6 +18,7 @@ import { QueryWindow } from "../query/QueryWindow";
 import { Toolbar } from "./Toolbar";
 import { StatusBar } from "./StatusBar";
 import { ErrorDialog } from "./ErrorDialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ConnectDialog } from "./ConnectDialog";
 import { toUserError, type UserError } from "./errors";
 
@@ -26,23 +27,29 @@ interface Tab {
   /** 編輯前 200 個資料列的分頁 */
   edit?: TreeNode;
   initialText?: string;
-  fileName?: string;
 }
 
 function baseName(p: string): string {
   return p.split(/[\\/]/).pop() ?? p;
 }
 
+function tabName(tab: Tab, untitled: string): string {
+  if (tab.edit) return tab.edit.label;
+  const path = tab.model.getSnapshot().filePath;
+  return path ? baseName(path) : untitled;
+}
+
 function TabTitle({ tab }: { tab: Tab }) {
   const { t } = useI18n();
   const snap = useSyncExternalStore(tab.model.subscribe, tab.model.getSnapshot);
-  const name = tab.edit ? tab.edit.label : (tab.fileName ?? t("tab.untitled", { n: tab.model.number }));
+  const name = tabName(tab, t("tab.untitled", { n: tab.model.number }));
   const conn = snap.conn;
   const where = conn ? `${conn.driver === "sqlite" ? baseName(conn.server) : conn.server}.${conn.database}` : t("tab.notConnected");
   return (
     <span className="truncate">
       {name} - {where}
       {conn?.user ? ` (${conn.user})` : ""}
+      {snap.dirty ? "*" : ""}
     </span>
   );
 }
@@ -77,9 +84,16 @@ function Shell() {
     setActiveId(tab.model.id);
   }, []);
 
-  const closeTab = useCallback((id: string) => {
+  /** 關閉分頁；未存檔時先問「要儲存對下列項目的變更嗎？」（是／否／取消，同 SSMS）。 */
+  const [askSave, setAskSave] = useState<Tab>();
+  const closeTab = useCallback((id: string, force = false) => {
     const tab = tabsRef.current.find((x) => x.model.id === id);
     if (!tab) return;
+    if (!force && !tab.edit && tab.model.getSnapshot().dirty) {
+      setActiveId(id);
+      setAskSave(tab);
+      return;
+    }
     tab.model.cancel();
     tab.model.dispose();
     unregisterModel(tab.model);
@@ -210,7 +224,8 @@ function Shell() {
             const text = await AppService.ReadTextFile(path);
             const src = activeRef.current?.model;
             const model = new QueryModel();
-            addTab({ model, initialText: text, fileName: baseName(path) });
+            model.loadedFile(path, text);
+            addTab({ model, initialText: text });
             if (src?.getSnapshot().conn) await model.duplicateFrom(src);
           }
         } catch (e) {
@@ -333,6 +348,7 @@ function Shell() {
                 active={tab.model.id === activeId}
                 initialText={tab.initialText}
                 onNeedConnect={(then) => setConnectFor({ model: tab.model, then })}
+                onError={(e) => setError(toUserError(e))}
               />
             ),
           )}
@@ -369,6 +385,26 @@ function Shell() {
             connectFor.then?.();
           }}
           onCancel={() => setConnectFor(undefined)}
+        />
+      ) : null}
+      {askSave ? (
+        <ConfirmDialog
+          message={t("file.saveChanges")}
+          detail={tabName(askSave, t("tab.untitled", { n: askSave.model.number }))}
+          onYes={() => {
+            const tab = askSave;
+            setAskSave(undefined);
+            tab.model
+              .save(t("file.saveTitle"), t("tab.untitled", { n: tab.model.number }), t("file.filterSQL"))
+              .then((saved) => saved && closeTab(tab.model.id, true))
+              .catch((e: unknown) => setError(toUserError(e)));
+          }}
+          onNo={() => {
+            const tab = askSave;
+            setAskSave(undefined);
+            closeTab(tab.model.id, true);
+          }}
+          onCancel={() => setAskSave(undefined)}
         />
       ) : null}
       {shownError ? <ErrorDialog error={shownError} onClose={closeError} /> : null}

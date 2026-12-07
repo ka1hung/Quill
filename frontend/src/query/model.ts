@@ -1,5 +1,5 @@
 import { Dialogs, Events } from "@wailsio/runtime";
-import { QueryService } from "../../bindings/quill/internal/service";
+import { AppService, QueryService } from "../../bindings/quill/internal/service";
 import type { ConnInfo, DoneEvent, MessageEvent, ResultSetEvent, RowsEvent, TextEvent, TextLine } from "../../bindings/quill/internal/service";
 import type { Column, Message } from "../../bindings/quill/internal/driver/models";
 import { toUserError, type UserError } from "../app/errors";
@@ -38,6 +38,10 @@ export interface QuerySnapshot {
   /** 結果到文字：可取得的行數與分頁快取（文字留在 Go 端，捲動到哪裡才取哪裡）。 */
   textLines: number;
   textCache?: RowCache<TextLine>;
+  /** 已存檔的路徑；未存過檔為 undefined（分頁標題顯示 SQLQueryN.sql）。 */
+  filePath?: string;
+  /** 內容與上次存檔（或開啟）時不同：分頁標題加 `*`。 */
+  dirty: boolean;
 }
 
 /** 訊息分頁最多保留的訊息數（避免大量 PRINT 撐爆記憶體）。 */
@@ -60,7 +64,11 @@ export class QueryModel {
     output: "grid",
     runOutput: "grid",
     textLines: 0,
+    dirty: false,
   };
+  private savedText = "";
+  /** 查詢視窗註冊的取得編輯器內容函式（存檔用）。 */
+  textSource?: () => string;
   private listeners = new Set<() => void>();
   private awaitingRun = false;
 
@@ -109,6 +117,48 @@ export class QueryModel {
 
   setConn(conn: ConnInfo): void {
     this.set({ conn });
+  }
+
+  /** 開啟 .sql 檔後：記住路徑與原始內容。 */
+  loadedFile(path: string, text: string): void {
+    this.baseline(text);
+    this.set({ filePath: path, dirty: false });
+  }
+
+  /** 設定「未變更」的基準內容（編輯器以 \n 換行，CRLF 先統一）。 */
+  baseline(text: string): void {
+    this.savedText = text.replace(/\r\n?/g, "\n");
+  }
+
+  /** 編輯器內容變更時呼叫，更新未存檔標記。 */
+  textChanged(text: string): void {
+    const dirty = text !== this.savedText;
+    if (dirty !== this.snap.dirty) this.set({ dirty });
+  }
+
+  /**
+   * 儲存（Ctrl+S）。未存過檔或 saveAs 時先問檔名（同 SSMS）。
+   * 使用者在對話框按取消時回傳 false。
+   */
+  async save(title: string, untitledName: string, filterName: string, saveAs = false): Promise<boolean> {
+    const text = this.textSource?.() ?? "";
+    let path = this.snap.filePath;
+    if (!path || saveAs) {
+      const picked = await Dialogs.SaveFile({
+        Title: title,
+        Filename: path ? (path.split(/[\\/]/).pop() ?? path) : untitledName,
+        Filters: [
+          { DisplayName: filterName, Pattern: "*.sql" },
+          { DisplayName: "*.*", Pattern: "*.*" },
+        ],
+      });
+      if (!picked) return false;
+      path = picked;
+    }
+    await AppService.WriteTextFile(path, text);
+    this.baseline(text);
+    this.set({ filePath: path, dirty: false });
+    return true;
   }
 
   clearError(): void {
