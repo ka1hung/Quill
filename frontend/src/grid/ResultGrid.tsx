@@ -13,6 +13,7 @@ import type { ResultSetMeta } from "../query/model";
 import { palette, useColorScheme } from "../app/theme";
 import { useI18n } from "../i18n";
 import { formatCell, isNumericType } from "./format";
+import { setProperties } from "../properties/store";
 
 interface Props {
   meta: ResultSetMeta;
@@ -119,8 +120,38 @@ export function ResultGrid({ meta }: Props) {
     [meta.cache],
   );
 
-  const theme: Partial<Theme> = useMemo(
-    () => ({
+  const theme = useMemo(() => gridTheme(p), [p]);
+
+  return (
+    <DataEditor
+      ref={ref}
+      width="100%"
+      height="100%"
+      columns={columns}
+      rows={meta.available}
+      getCellContent={getCellContent}
+      getCellsForSelection
+      onVisibleRegionChanged={onVisibleRegionChanged}
+      onColumnResize={(_col, w, idx) => setWidths((prev) => ({ ...prev, [idx]: w }))}
+      onCellClicked={([col, row]) => {
+        // 屬性視窗：選到儲存格時顯示完整內容
+        const v = meta.cache.get(row)?.[col];
+        if (v === undefined) return;
+        setProperties({ title: meta.columns[col]?.name ?? "", text: formatCell(v, bytesLabel).copy });
+      }}
+      rowMarkers="number"
+      rowHeight={22}
+      headerHeight={24}
+      smoothScrollX
+      smoothScrollY
+      theme={theme}
+    />
+  );
+}
+
+/** Glide Data Grid 的配色（結果方格與編輯方格共用）。 */
+export function gridTheme(p: ReturnType<typeof palette>): Partial<Theme> {
+  return {
       accentColor: p.accent,
       accentLight: p.selection,
       bgCell: p.surface,
@@ -142,27 +173,5 @@ export function ResultGrid({ meta }: Props) {
       headerFontStyle: "600 13px",
       editorFontSize: "13px",
       cellHorizontalPadding: 6,
-    }),
-    [p],
-  );
-
-  return (
-    <DataEditor
-      ref={ref}
-      width="100%"
-      height="100%"
-      columns={columns}
-      rows={meta.available}
-      getCellContent={getCellContent}
-      getCellsForSelection
-      onVisibleRegionChanged={onVisibleRegionChanged}
-      onColumnResize={(_col, w, idx) => setWidths((prev) => ({ ...prev, [idx]: w }))}
-      rowMarkers="number"
-      rowHeight={22}
-      headerHeight={24}
-      smoothScrollX
-      smoothScrollY
-      theme={theme}
-    />
-  );
+    };
 }

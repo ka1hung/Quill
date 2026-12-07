@@ -26,6 +26,8 @@ const (
 	CodeNotADatabase      ErrorCode = "notADatabase"
 	CodeSyntax            ErrorCode = "syntax"
 	CodeQuery             ErrorCode = "query"
+	CodeConflict          ErrorCode = "conflict"
+	CodeNoKey             ErrorCode = "noKey"
 )
 
 // Error 是可直接顯示給使用者的錯誤：一句白話說明＋建議的下一步，
@@ -101,4 +103,10 @@ func AsUserError(err error) *Error {
 		}
 	}
 	return &Error{Code: CodeUnknown, Message: "發生未預期的錯誤。", Suggestion: "請展開「詳細資料」查看原始訊息。", Err: err}
+}
+
+// ErrConflict：編輯回寫時影響列數 ≠ 1，表示資料已被其他人修改或刪除。
+func ErrConflict(affected int64) *Error {
+	return NewError(CodeConflict, "資料已被其他人修改，這筆變更沒有寫入。",
+		fmt.Sprintf("預期影響 1 列，實際為 %d 列，已回滾。請重新整理後再修改。", affected), nil)
 }

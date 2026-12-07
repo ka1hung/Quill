@@ -8,5 +8,8 @@
   "server.connect": { "win": [] },
   "view.objectExplorer": { "win": ["F8"] },
   "explorer.refresh": { "win": ["F5"], "when": "explorer" },
+  "view.properties": { "win": ["F4"] },
+  "edit.setNull": { "win": ["Ctrl+0"], "when": "editgrid" },
+  "edit.deleteRow": { "win": ["Delete"], "when": "editgrid" },
   "dialog.cancel": { "win": ["Escape"] }
 }

@@ -95,9 +95,17 @@ export class QueryModel {
     this.set({ error: undefined });
   }
 
+  /**
+   * 「執行預存程序」對話框填入的參數值：以參數方式傳給伺服器（不拼進 SQL），
+   * 並留在這個查詢視窗，之後在同一視窗按 F5 重新執行時沿用（只傳 SQL 內有用到的）。
+   */
+  private boundArgs?: Record<string, string | null>;
+
   /** 執行 SQL。baseLine 是 text 在編輯器中的起始行。 */
-  async execute(text: string, baseLine: number): Promise<void> {
+  async execute(text: string, baseLine: number, args?: Record<string, string | null>): Promise<void> {
     if (this.snap.status === "running") return;
+    if (args) this.boundArgs = args;
+    args = this.boundArgs;
     this.awaitingRun = true;
     this.set({
       status: "running",
@@ -112,7 +120,7 @@ export class QueryModel {
       error: undefined,
     });
     try {
-      const runId = await QueryService.Execute(this.id, text, baseLine);
+      const runId = args ? await QueryService.ExecuteWithArgs(this.id, text, baseLine, args) : await QueryService.Execute(this.id, text, baseLine);
       if (this.awaitingRun) {
         this.awaitingRun = false;
         this.set({ runId });

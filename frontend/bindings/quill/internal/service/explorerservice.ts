@@ -20,6 +20,14 @@ import * as driver$0 from "../driver/models.js";
 import * as $models from "./models.js";
 
 /**
+ * ApplyEdit 寫回「編輯前 200 個資料列」的一筆變更（參數化、交易、衝突偵測，唯讀連線一律拒絕）。
+ * 新增時回傳實際存入的列（欄位名稱 → 值）。
+ */
+export function ApplyEdit(serverID: string, edit: driver$0.RowEdit): $CancellablePromise<{ [_ in string]?: any } | null> {
+    return $Call.ByID(1451506608, serverID, edit);
+}
+
+/**
  * Children 列出節點的子節點。parent 為空（Kind 空白）表示伺服器本身。
  */
 export function Children(serverID: string, parent: driver$0.ObjectRef): $CancellablePromise<driver$0.$Object[] | null> {
@@ -41,10 +49,31 @@ export function Disconnect(serverID: string): $CancellablePromise<void> {
 }
 
 /**
+ * EditScript 回傳變更的 SQL（暫存模式的預覽）。
+ */
+export function EditScript(serverID: string, edits: driver$0.RowEdit[] | null): $CancellablePromise<string> {
+    return $Call.ByID(2384108447, serverID, edits);
+}
+
+/**
  * OpenQuery 為查詢視窗連到物件總管中的伺服器與資料庫（「新增查詢」、「選取前 1000 個資料列」等）。
  */
 export function OpenQuery(serverID: string, windowID: string, database: string): $CancellablePromise<$models.ConnInfo> {
     return $Call.ByID(1030431244, serverID, windowID, database);
+}
+
+/**
+ * Parameters 回傳預存程序的參數（「執行預存程序」對話框）。
+ */
+export function Parameters(serverID: string, obj: driver$0.ObjectRef): $CancellablePromise<driver$0.Parameter[] | null> {
+    return $Call.ByID(1204706228, serverID, obj);
+}
+
+/**
+ * Script 產生物件的指令碼（右鍵「編寫…的指令碼為」、「選取前 1000 個資料列」等）。
+ */
+export function Script(serverID: string, obj: driver$0.ObjectRef, kind: driver$0.ScriptKind): $CancellablePromise<string> {
+    return $Call.ByID(818531747, serverID, obj, kind);
 }
 
 /**

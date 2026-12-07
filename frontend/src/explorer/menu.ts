@@ -1,0 +1,86 @@
+import { ObjectKind, ScriptKind } from "../../bindings/quill/internal/driver/models";
+import type { TFunction } from "../i18n";
+import { SEPARATOR, type MenuItem } from "../app/ContextMenu";
+import type { TreeNode } from "./tree";
+
+export type ScriptTarget = "window" | "clipboard";
+
+/** 物件總管右鍵選單觸發的動作（由 App 實作：開新查詢視窗、剪貼簿等）。 */
+export interface ExplorerActions {
+  newQuery(n: TreeNode): void;
+  script(n: TreeNode, kind: ScriptKind, target: ScriptTarget): void;
+  selectTop(n: TreeNode): void;
+  editTop(n: TreeNode): void;
+  execProc(n: TreeNode): void;
+  properties(n: TreeNode): void;
+  disconnect(n: TreeNode): void;
+}
+
+/**
+ * 依節點種類組出與 SSMS 相同的右鍵選單。
+ * supportsAlter：資料庫是否有 ALTER VIEW 等語法（SQLite 沒有），由伺服器節點的能力決定。
+ */
+export function buildMenu(n: TreeNode, t: TFunction, a: ExplorerActions, refresh: () => void, supportsAlter: boolean): MenuItem[] {
+  const to = (kind: ScriptKind): MenuItem => ({
+    label: t(`explorer.script.${kind}` as "explorer.script.create"),
+    items: [
+      { label: t("explorer.toNewWindow"), onClick: () => a.script(n, kind, "window") },
+      { label: t("explorer.toClipboard"), onClick: () => a.script(n, kind, "clipboard") },
+    ],
+  });
+  const refreshItem: MenuItem = { label: t("explorer.refresh"), onClick: refresh, shortcut: "F5" };
+  const props: MenuItem = { label: t("term.properties"), onClick: () => a.properties(n), shortcut: "F4" };
+  const alter = supportsAlter ? [to(ScriptKind.ScriptAlter)] : [];
+
+  switch (n.ref.kind) {
+    case ObjectKind.KindServer:
+      return [
+        { label: t("term.newQuery"), onClick: () => a.newQuery(n) },
+        SEPARATOR,
+        { label: t("explorer.disconnect"), onClick: () => a.disconnect(n) },
+        SEPARATOR,
+        refreshItem,
+      ];
+    case ObjectKind.KindDatabase:
+      return [{ label: t("term.newQuery"), onClick: () => a.newQuery(n) }, SEPARATOR, refreshItem, props];
+    case ObjectKind.KindTable:
+      return [
+        { label: t("term.selectTop1000Rows"), onClick: () => a.selectTop(n) },
+        { label: t("term.editTop200Rows"), onClick: () => a.editTop(n) },
+        { label: t("term.scriptTableAs"), items: [to(ScriptKind.ScriptCreate), to(ScriptKind.ScriptDrop), SEPARATOR, to(ScriptKind.ScriptSelect), to(ScriptKind.ScriptInsert)] },
+        SEPARATOR,
+        refreshItem,
+        props,
+      ];
+    case ObjectKind.KindView:
+      return [
+        { label: t("term.selectTop1000Rows"), onClick: () => a.selectTop(n) },
+        { label: t("term.editTop200Rows"), onClick: () => a.editTop(n) },
+        { label: t("explorer.scriptViewAs"), items: [to(ScriptKind.ScriptCreate), ...alter, to(ScriptKind.ScriptDrop), SEPARATOR, to(ScriptKind.ScriptSelect)] },
+        SEPARATOR,
+        refreshItem,
+        props,
+      ];
+    case ObjectKind.KindProcedure:
+      return [
+        { label: t("term.modify"), onClick: () => a.script(n, ScriptKind.ScriptAlter, "window") },
+        { label: t("term.executeStoredProcedure") + "...", onClick: () => a.execProc(n) },
+        { label: t("explorer.scriptProcAs"), items: [to(ScriptKind.ScriptCreate), ...alter, to(ScriptKind.ScriptDrop)] },
+        SEPARATOR,
+        refreshItem,
+        props,
+      ];
+    case ObjectKind.KindFunction:
+      return [
+        { label: t("term.modify"), onClick: () => a.script(n, ScriptKind.ScriptAlter, "window") },
+        { label: t("explorer.scriptFuncAs"), items: [to(ScriptKind.ScriptCreate), ...alter, to(ScriptKind.ScriptDrop)] },
+        SEPARATOR,
+        refreshItem,
+        props,
+      ];
+    case ObjectKind.KindTrigger:
+    case ObjectKind.KindIndex:
+      return [{ label: t("explorer.scriptAs"), items: [to(ScriptKind.ScriptCreate), to(ScriptKind.ScriptDrop)] }, SEPARATOR, refreshItem];
+  }
+  return [refreshItem];
+}

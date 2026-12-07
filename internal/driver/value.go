@@ -1,9 +1,11 @@
 package driver
 
 import (
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -127,4 +129,55 @@ func FormatTime(t time.Time, dbType string) string {
 		s += t.Format(" -07:00")
 	}
 	return s
+}
+
+// NamedArgs 把具名參數轉成 database/sql 的參數；只帶入 text 中有用到的 @名稱（不分大小寫）。
+func NamedArgs(text string, args map[string]any) []any {
+	if len(args) == 0 {
+		return nil
+	}
+	lower := strings.ToLower(text)
+	var out []any
+	for _, k := range SortedKeys(args) {
+		name := strings.TrimPrefix(k, "@")
+		i := strings.Index(lower, "@"+strings.ToLower(name))
+		if i < 0 {
+			continue
+		}
+		// 使用指令碼中的拼法（SQLite 的參數名稱區分大小寫）
+		out = append(out, sql.Named(text[i+1:i+1+len(name)], args[k]))
+	}
+	return out
+}
+
+// SortedKeys 回傳排序後的鍵，讓產生的 SQL 順序固定。
+func SortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// WhereSQL 組出編輯回寫的 WHERE：主鍵（或唯一索引）欄位＋被修改欄位的原始值；NULL 用 IS NULL。
+// quote 引用欄位名稱，param 產生參數佔位符（或預覽用常值）。供各 driver 共用。
+func WhereSQL(e RowEdit, quote func(string) string, param func(any) string) string {
+	var conds []string
+	add := func(k string, v any) {
+		if v == nil {
+			conds = append(conds, quote(k)+" IS NULL")
+		} else {
+			conds = append(conds, quote(k)+" = "+param(v))
+		}
+	}
+	for _, k := range SortedKeys(e.Key) {
+		add(k, e.Key[k])
+	}
+	for _, k := range SortedKeys(e.Original) {
+		if _, isKey := e.Key[k]; !isKey {
+			add(k, e.Original[k])
+		}
+	}
+	return strings.Join(conds, " AND ")
 }

@@ -55,6 +55,14 @@ export function Execute(windowID: string, sqlText: string, baseLine: number): $C
 }
 
 /**
+ * ExecuteWithArgs 與 Execute 相同，另以具名參數（@名稱 → 值）參數化執行，
+ * 例如「執行預存程序」對話框填入的值。值不會拼進 SQL。
+ */
+export function ExecuteWithArgs(windowID: string, sqlText: string, baseLine: number, args: { [_ in string]?: any } | null): $CancellablePromise<string> {
+    return $Call.ByID(4203169407, windowID, sqlText, baseLine, args);
+}
+
+/**
  * FetchRows 取得結果集 [offset, offset+limit) 的資料列（捲動時分段取用）。
  */
 export function FetchRows(windowID: string, runID: string, index: number, offset: number, limit: number): $CancellablePromise<(any[] | null)[] | null> {

@@ -140,7 +140,7 @@ CREATE TABLE dbo.child (id int PRIMARY KEY, parent_id int REFERENCES dbo.parent(
 	for _, o := range tables {
 		labels = append(labels, o.Label)
 	}
-	if strings.Join(labels, ",") != "dbo.child,dbo.parent" {
+	if all := strings.Join(labels, ","); !strings.Contains(all, "dbo.child") || !strings.Contains(all, "dbo.parent") {
 		t.Errorf("tables = %v", labels)
 	}
 	dbs, err := s.ListObjects(context.Background(), driver.ObjectRef{Kind: driver.KindFolder, Folder: driver.FolderDatabases})
@@ -170,5 +170,72 @@ func TestIntegrationLoginFailed(t *testing.T) {
 	_, err := Driver{}.Open(context.Background(), cfg)
 	if ue, ok := err.(*driver.Error); !ok || ue.Code != driver.CodeLoginFailed {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestIntegrationScriptAndEdit(t *testing.T) {
+	s := open(t, testConfig(t))
+	ctx := context.Background()
+	run(t, s, `
+IF DB_ID('QuillTest') IS NULL CREATE DATABASE QuillTest
+GO
+USE QuillTest
+IF OBJECT_ID('dbo.e') IS NOT NULL DROP TABLE dbo.e
+CREATE TABLE dbo.e (id int PRIMARY KEY, name nvarchar(20) NULL, n int NULL)
+INSERT dbo.e VALUES (1, N'甲', NULL), (2, N'乙', 5)
+GO
+CREATE OR ALTER PROCEDURE dbo.p_add @a int, @b int, @sum int OUTPUT AS BEGIN SET @sum = @a + @b; SELECT @a AS a; RETURN 7 END
+`)
+	tbl := driver.ObjectRef{Kind: driver.KindTable, Database: "QuillTest", Schema: "dbo", Name: "e"}
+	top, err := s.Script(ctx, tbl, driver.ScriptSelectTop)
+	if err != nil || !strings.Contains(top, "SELECT TOP (1000) [id]") || !strings.Contains(top, "FROM [QuillTest].[dbo].[e]") {
+		t.Errorf("select top = %q %v", top, err)
+	}
+	create, err := s.Script(ctx, tbl, driver.ScriptCreate)
+	if err != nil || !strings.Contains(create, "CREATE TABLE [dbo].[e]") || !strings.Contains(create, "[nvarchar](20) NULL") {
+		t.Errorf("create = %q %v", create, err)
+	}
+	proc := driver.ObjectRef{Kind: driver.KindProcedure, Database: "QuillTest", Schema: "dbo", Name: "p_add"}
+	alter, err := s.Script(ctx, proc, driver.ScriptAlter)
+	if err != nil || !strings.Contains(strings.Join(strings.Fields(alter), " "), "ALTER PROCEDURE") {
+		t.Errorf("alter = %q %v", alter, err)
+	}
+	params, err := s.Parameters(ctx, proc)
+	if err != nil || len(params) != 3 || !params[2].Output || params[0].Name != "@a" {
+		t.Errorf("params = %+v %v", params, err)
+	}
+	exe, _ := s.Script(ctx, proc, driver.ScriptExecute)
+	out := &sink{}
+	if err := s.Execute(ctx, driver.Statement{Text: exe, StartLine: 1, Args: map[string]any{"@a": 2, "@b": 3}}, out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.rows) != 3 || out.rows[1][0][0] != int64(5) || out.rows[2][0][0] != int64(7) {
+		t.Errorf("exec rows = %#v msgs = %+v", out.rows, out.msgs)
+	}
+
+	_, err = s.ApplyEdit(ctx, driver.RowEdit{Table: tbl, Op: driver.EditUpdate, Key: map[string]any{"id": 1},
+		Original: map[string]any{"name": "甲", "n": nil}, Values: map[string]any{"name": "丙", "n": "9"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.ApplyEdit(ctx, driver.RowEdit{Table: tbl, Op: driver.EditUpdate, Key: map[string]any{"id": 1},
+		Original: map[string]any{"name": "甲"}, Values: map[string]any{"name": "丁"}})
+	if ue, ok := err.(*driver.Error); !ok || ue.Code != driver.CodeConflict {
+		t.Errorf("want conflict, got %v", err)
+	}
+	// IDENTITY 與預設值：新增後讀回實際存入的列
+	parent := driver.ObjectRef{Kind: driver.KindTable, Database: "QuillTest", Schema: "dbo", Name: "parent"}
+	row, err := s.ApplyEdit(ctx, driver.RowEdit{Table: parent, Op: driver.EditInsert, Values: map[string]any{}})
+	if err != nil || row["id"] == nil || row["name"] != "x" {
+		t.Errorf("insert identity = %v %v", row, err)
+	}
+	// 參數化新增（sp_executesql）也要讀得到 IDENTITY
+	row2, err := s.ApplyEdit(ctx, driver.RowEdit{Table: parent, Op: driver.EditInsert, Values: map[string]any{"name": "新"}})
+	if err != nil || row2["id"] == nil || row2["id"] == row["id"] || row2["name"] != "新" {
+		t.Errorf("insert identity (params) = %v %v", row2, err)
+	}
+	chk := run(t, s, "SELECT name, n FROM QuillTest.dbo.e WHERE id = 1")
+	if chk.rows[0][0][0] != "丙" || chk.rows[0][0][1] != int64(9) {
+		t.Errorf("row = %v", chk.rows[0][0])
 	}
 }

@@ -259,6 +259,12 @@ func (s *QueryService) Info(ctx context.Context, windowID string) (ConnInfo, err
 // Execute 在背景執行 SQL，立即回傳執行編號；結果以事件推送。
 // baseLine 是 sqlText 在編輯器中的起始行（執行選取範圍時），用來把錯誤行號對回編輯器。
 func (s *QueryService) Execute(windowID, sqlText string, baseLine int) (string, error) {
+	return s.ExecuteWithArgs(windowID, sqlText, baseLine, nil)
+}
+
+// ExecuteWithArgs 與 Execute 相同，另以具名參數（@名稱 → 值）參數化執行，
+// 例如「執行預存程序」對話框填入的值。值不會拼進 SQL。
+func (s *QueryService) ExecuteWithArgs(windowID, sqlText string, baseLine int, args map[string]any) (string, error) {
 	w, err := s.window(windowID)
 	if err != nil {
 		return "", err
@@ -278,7 +284,7 @@ func (s *QueryService) Execute(windowID, sqlText string, baseLine int) (string, 
 	w.run = r // 釋放上一次的結果
 	w.mu.Unlock()
 
-	go s.execute(ctx, w, r, sqlText, baseLine)
+	go s.execute(ctx, w, r, sqlText, baseLine, args)
 	return r.id, nil
 }
 
@@ -325,7 +331,7 @@ func (s *QueryService) FetchRows(windowID, runID string, index, offset, limit in
 	return out, nil
 }
 
-func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText string, baseLine int) {
+func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText string, baseLine int, args map[string]any) {
 	start := time.Now()
 	sink := &runSink{s: s, w: w, r: r, maxRows: int(s.maxRows.Load()), lineOffset: baseLine - 1, index: -1}
 	defer func() {
@@ -336,6 +342,7 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 
 	canceled := false
 	for _, st := range w.sess.Split(sqlText) {
+		st.Args = args
 		if ctx.Err() != nil {
 			canceled = true
 			break

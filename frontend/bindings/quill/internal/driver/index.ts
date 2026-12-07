@@ -3,10 +3,12 @@
 
 export {
     AuthMethod,
+    EditOp,
     EncryptMode,
     FolderKind,
     MessageKind,
-    ObjectKind
+    ObjectKind,
+    ScriptKind
 } from "./models.js";
 
 export type {
@@ -19,5 +21,7 @@ export type {
     Message,
     $Object,
     ObjectRef,
+    Parameter,
+    RowEdit,
     TableInfo
 } from "./models.js";

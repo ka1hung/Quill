@@ -231,3 +231,64 @@ func (e *ExplorerService) ServiceShutdown() error {
 	}
 	return nil
 }
+
+// Script 產生物件的指令碼（右鍵「編寫…的指令碼為」、「選取前 1000 個資料列」等）。
+func (e *ExplorerService) Script(ctx context.Context, serverID string, obj driver.ObjectRef, kind driver.ScriptKind) (string, error) {
+	sess, err := e.sessionFor(ctx, serverID)
+	if err != nil {
+		return "", err
+	}
+	text, err := sess.Script(ctx, obj, kind)
+	if err != nil {
+		return "", driver.AsUserError(err)
+	}
+	return text, nil
+}
+
+// Parameters 回傳預存程序的參數（「執行預存程序」對話框）。
+func (e *ExplorerService) Parameters(ctx context.Context, serverID string, obj driver.ObjectRef) ([]driver.Parameter, error) {
+	sess, err := e.sessionFor(ctx, serverID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := sess.Parameters(ctx, obj)
+	if err != nil {
+		return nil, driver.AsUserError(err)
+	}
+	return p, nil
+}
+
+// ApplyEdit 寫回「編輯前 200 個資料列」的一筆變更（參數化、交易、衝突偵測，唯讀連線一律拒絕）。
+// 新增時回傳實際存入的列（欄位名稱 → 值）。
+func (e *ExplorerService) ApplyEdit(ctx context.Context, serverID string, edit driver.RowEdit) (map[string]any, error) {
+	sess, err := e.sessionFor(ctx, serverID)
+	if err != nil {
+		return nil, err
+	}
+	row, err := sess.ApplyEdit(ctx, edit)
+	if err != nil {
+		return nil, driver.AsUserError(err)
+	}
+	return row, nil
+}
+
+// EditScript 回傳變更的 SQL（暫存模式的預覽）。
+func (e *ExplorerService) EditScript(ctx context.Context, serverID string, edits []driver.RowEdit) (string, error) {
+	sess, err := e.sessionFor(ctx, serverID)
+	if err != nil {
+		return "", err
+	}
+	lines := make([]string, len(edits))
+	for i, ed := range edits {
+		lines[i] = sess.EditScript(ed)
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+func (e *ExplorerService) sessionFor(ctx context.Context, serverID string) (driver.Session, error) {
+	s, err := e.server(serverID)
+	if err != nil {
+		return nil, err
+	}
+	return s.session(ctx)
+}

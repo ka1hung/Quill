@@ -7,6 +7,8 @@ import { useI18n } from "../i18n";
 import { useCommands } from "../keymap/keymap";
 import { toUserError, type UserError } from "../app/errors";
 import { nodeLabel, nodeIcon, type TreeNode } from "./tree";
+import { ContextMenu } from "../app/ContextMenu";
+import { buildMenu, type ExplorerActions } from "./menu";
 
 const ROW_HEIGHT = 22;
 /** 篩選框只篩這些物件；資料夾、伺服器、資料庫一律保留，才看得出物件在哪裡。 */
@@ -44,7 +46,10 @@ function serverNode(s: ServerNode): TreeNode {
 }
 
 /** 物件總管（F8）：伺服器 › 資料庫 › 資料表／檢視／可程式性 …，展開時才向伺服器查詢。 */
-export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: UserError) => void }>(function ObjectExplorer({ onError }, ref) {
+export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: UserError) => void; actions: ExplorerActions }>(function ObjectExplorer(
+  { onError, actions },
+  ref,
+) {
   const { t } = useI18n();
   const [servers, setServers] = useState<ServerNode[]>([]);
   const [loaded, setLoaded] = useState<Map<string, Loaded>>(new Map());
@@ -54,6 +59,7 @@ export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: Us
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(400);
   const list = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number }>();
 
   useEffect(() => {
     void ExplorerService.Servers().then((s) => setServers(s ?? []));
@@ -141,8 +147,8 @@ export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: Us
   };
 
   /** F5（焦點在物件總管時）：重新整理選取的節點。 */
-  const refresh = () => {
-    const n = rows.find((r) => r.key === selected);
+  const refresh = (target?: TreeNode) => {
+    const n = target ?? rows.find((r) => r.key === selected);
     if (!n) return;
     // 清掉這個節點以下的快取，展開中的節點會自動重新載入
     setLoaded((m) => {
@@ -151,8 +157,9 @@ export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: Us
       return next;
     });
   };
-  useCommands({ "explorer.refresh": refresh });
+  useCommands({ "explorer.refresh": () => refresh() });
 
+  const serverOf = (n: TreeNode) => servers.find((s) => s.id === n.serverId);
   const selectedNode = rows.find((r) => r.key === selected);
   const selectedIndex = selectedNode ? rows.indexOf(selectedNode) : -1;
 
@@ -199,6 +206,14 @@ export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: Us
         break;
       case "Enter":
         if (n) toggle(n);
+        break;
+      case "ContextMenu":
+      case "F10":
+        if (e.key === "F10" && !e.shiftKey) return;
+        if (n) {
+          const el = list.current?.querySelector(`[data-key="${CSS.escape(n.key)}"]`)?.getBoundingClientRect();
+          setMenu({ node: n, x: el ? el.left + 40 : 40, y: el ? el.bottom : 40 });
+        }
         break;
       default:
         return;
@@ -255,6 +270,12 @@ export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: Us
                 style={{ top: (first + i) * ROW_HEIGHT, height: ROW_HEIGHT, paddingLeft: 4 + n.depth * 16 }}
                 onMouseDown={() => setSelected(n.key)}
                 onDoubleClick={() => toggle(n)}
+                data-key={n.key}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setSelected(n.key);
+                  setMenu({ node: n, x: e.clientX, y: e.clientY });
+                }}
                 title={n.label}
               >
                 <span
@@ -278,6 +299,17 @@ export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: Us
           })}
         </div>
       </div>
+      {menu ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={buildMenu(menu.node, t, actions, () => refresh(menu.node), serverOf(menu.node)?.driver !== "sqlite")}
+          onClose={() => {
+            setMenu(undefined);
+            list.current?.focus();
+          }}
+        />
+      ) : null}
     </div>
   );
 });

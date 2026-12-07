@@ -118,6 +118,20 @@ export interface ConnConfig {
 }
 
 /**
+ * EditOp 是資料列變更的種類。
+ */
+export enum EditOp {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    EditUpdate = "update",
+    EditInsert = "insert",
+    EditDelete = "delete",
+};
+
+/**
  * EncryptMode 對應 SSMS「加密」選項。
  */
 export enum EncryptMode {
@@ -314,6 +328,72 @@ export interface ObjectRef {
     "table"?: string;
     "name"?: string;
 }
+
+/**
+ * Parameter 是預存程序或函數的參數。
+ */
+export interface Parameter {
+    /**
+     * 含 @
+     */
+    "name": string;
+    "type": string;
+    "output": boolean;
+}
+
+/**
+ * RowEdit 是「編輯前 200 個資料列」的一筆變更。值為 nil 表示 NULL。
+ */
+export interface RowEdit {
+    "table": ObjectRef;
+    "op": EditOp;
+
+    /**
+     * Key 是主鍵（或唯一索引）欄位的原始值，作為 WHERE 條件。
+     */
+    "key"?: { [_ in string]?: any } | null;
+
+    /**
+     * Original 是被修改欄位的原始值，一併放進 WHERE，用來偵測他人已修改。
+     */
+    "original"?: { [_ in string]?: any } | null;
+
+    /**
+     * Values 是新值（UPDATE 的 SET、INSERT 的欄位）。
+     */
+    "values"?: { [_ in string]?: any } | null;
+}
+
+/**
+ * ScriptKind 是指令碼的種類。
+ */
+export enum ScriptKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    ScriptCreate = "create",
+    ScriptAlter = "alter",
+    ScriptDrop = "drop",
+    ScriptSelect = "select",
+    ScriptInsert = "insert",
+
+    /**
+     * 選取前 1000 個資料列
+     */
+    ScriptSelectTop = "selectTop",
+
+    /**
+     * 編輯前 200 個資料列
+     */
+    ScriptEditTop = "editTop",
+
+    /**
+     * 執行預存程序：輸入參數以 @名稱 參數化帶入
+     */
+    ScriptExecute = "execute",
+};
 
 /**
  * TableInfo 描述資料表或檢視的結構，供編輯前 200 列、指令碼產生與 IntelliSense 使用。

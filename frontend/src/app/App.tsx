@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Dialogs, Events } from "@wailsio/runtime";
+import { Clipboard, Dialogs, Events } from "@wailsio/runtime";
+import type { Parameter, ScriptKind } from "../../bindings/quill/internal/driver/models";
+import { ScriptKind as SK } from "../../bindings/quill/internal/driver/models";
+import type { ExplorerActions } from "../explorer/menu";
+import type { TreeNode } from "../explorer/tree";
+import { ExecProcDialog, type ExecArgs } from "../explorer/ExecProcDialog";
+import { EditWindow } from "../edit/EditWindow";
+import { PropertiesPanel } from "../properties/PropertiesPanel";
+import { setProperties } from "../properties/store";
+import { ObjectKind } from "../../bindings/quill/internal/driver/models";
 import { AppService, ExplorerService } from "../../bindings/quill/internal/service";
 import { ObjectExplorer, type ObjectExplorerHandle } from "../explorer/ObjectExplorer";
-import { I18nProvider, useI18n } from "../i18n";
+import { I18nProvider, lookup, useI18n } from "../i18n";
 import { installKeymap, useCommands } from "../keymap/keymap";
 import { QueryModel, installQueryEvents, registerModel, unregisterModel } from "../query/model";
 import { QueryWindow } from "../query/QueryWindow";
@@ -14,6 +23,8 @@ import { toUserError, type UserError } from "./errors";
 
 interface Tab {
   model: QueryModel;
+  /** 編輯前 200 個資料列的分頁 */
+  edit?: TreeNode;
   initialText?: string;
   fileName?: string;
 }
@@ -25,7 +36,7 @@ function baseName(p: string): string {
 function TabTitle({ tab }: { tab: Tab }) {
   const { t } = useI18n();
   const snap = useSyncExternalStore(tab.model.subscribe, tab.model.getSnapshot);
-  const name = tab.fileName ?? t("tab.untitled", { n: tab.model.number });
+  const name = tab.edit ? tab.edit.label : (tab.fileName ?? t("tab.untitled", { n: tab.model.number }));
   const conn = snap.conn;
   const where = conn ? `${conn.driver === "sqlite" ? baseName(conn.server) : conn.server}.${conn.database}` : t("tab.notConnected");
   return (
@@ -37,14 +48,16 @@ function TabTitle({ tab }: { tab: Tab }) {
 }
 
 function Shell() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeId, setActiveId] = useState<string>();
   const [error, setError] = useState<UserError>();
   // 「連接到伺服器」對話框：連線給哪個查詢視窗、連上後要做什麼
   const [showExplorer, setShowExplorer] = useState(true);
+  const [showProps, setShowProps] = useState(false);
   const [explorerWidth, setExplorerWidth] = useState(280);
   const explorer = useRef<ObjectExplorerHandle>(null);
+  const [execProc, setExecProc] = useState<{ node: TreeNode; params: Parameter[] }>();
   const [connectFor, setConnectFor] = useState<{ model: QueryModel; then?: () => void }>();
   const active = tabs.find((x) => x.model.id === activeId);
   const activeSnap = useSyncExternalStore(
@@ -107,6 +120,80 @@ function Shell() {
     setConnectFor({ model });
   }, [addTab]);
 
+  /** 開新查詢視窗連到物件總管的伺服器與資料庫，可帶入文字並立即執行。 */
+  const openFromExplorer = useCallback(
+    async (n: TreeNode, text = "", run?: { args?: ExecArgs }) => {
+      const model = new QueryModel();
+      addTab({ model, initialText: text });
+      try {
+        model.setConn(await ExplorerService.OpenQuery(n.serverId, model.id, n.ref.database ?? ""));
+        if (run) await model.execute(text, 1, run.args);
+      } catch (e) {
+        setError(toUserError(e));
+      }
+    },
+    [addTab],
+  );
+
+  const openEditTop = (n: TreeNode) => {
+    const model = new QueryModel();
+    addTab({ model, edit: n });
+    void ExplorerService.OpenQuery(n.serverId, model.id, n.ref.database ?? "")
+      .then((conn) => model.setConn(conn))
+      .catch((e) => setError(toUserError(e)));
+  };
+
+  /** 屬性視窗（F4）：顯示物件屬性；資料表與檢視另讀結構。 */
+  const showProperties = (n: TreeNode) => {
+    setShowProps(true);
+    const base = [
+      { name: t("properties.name"), value: n.ref.name ?? n.label },
+      { name: t("properties.type"), value: n.ref.kind ? (lookup(locale, `explorer.kind.${n.ref.kind}`) ?? n.ref.kind) : "" },
+      ...(n.ref.schema ? [{ name: t("properties.schema"), value: n.ref.schema }] : []),
+      ...(n.ref.database ? [{ name: t("properties.database"), value: n.ref.database }] : []),
+      ...(n.server ? [{ name: t("properties.server"), value: n.server.server }, { name: t("properties.user"), value: n.server.user ?? "" }] : []),
+    ];
+    setProperties({ title: n.label, items: base });
+    if (n.ref.kind === ObjectKind.KindTable || n.ref.kind === ObjectKind.KindView) {
+      void ExplorerService.Describe(n.serverId, n.ref).then((info) => {
+        if (!info) return;
+        setProperties({
+          title: n.label,
+          items: [
+            ...base,
+            { name: t("properties.columns"), value: String(info.columns?.length ?? 0) },
+            { name: t("properties.primaryKey"), value: (info.primaryKey ?? []).join(", ") },
+            { name: t("properties.indexes"), value: (info.indexes ?? []).map((i) => i.name).join(", ") },
+            { name: t("properties.foreignKeys"), value: (info.foreignKeys ?? []).map((f) => f.name).join(", ") },
+            { name: t("properties.triggers"), value: (info.triggers ?? []).join(", ") },
+          ],
+        });
+      });
+    }
+  };
+
+  const explorerActions: ExplorerActions = {
+    newQuery: (n) => void openFromExplorer(n),
+    script: (n, kind: ScriptKind, target) => {
+      void ExplorerService.Script(n.serverId, n.ref, kind)
+        .then((text) => (target === "clipboard" ? Clipboard.SetText(text) : openFromExplorer(n, text)))
+        .catch((e) => setError(toUserError(e)));
+    },
+    selectTop: (n) => {
+      void ExplorerService.Script(n.serverId, n.ref, SK.ScriptSelectTop)
+        .then((text) => openFromExplorer(n, text, {}))
+        .catch((e) => setError(toUserError(e)));
+    },
+    editTop: (n) => openEditTop(n),
+    execProc: (n) => {
+      void ExplorerService.Parameters(n.serverId, n.ref)
+        .then((params) => setExecProc({ node: n, params: params ?? [] }))
+        .catch((e) => setError(toUserError(e)));
+    },
+    properties: (n) => showProperties(n),
+    disconnect: (n) => void ExplorerService.Disconnect(n.serverId),
+  };
+
   /** 開啟檔案：SQLite 檔開新查詢視窗並連線；.sql 載入新查詢視窗。 */
   const openPaths = useCallback(
     async (paths: string[]) => {
@@ -154,6 +241,11 @@ function Shell() {
   }, [openPaths, t]);
 
   useCommands({ "query.new": () => void newQuery(), "file.open": () => void openDialog(), "server.connect": connectDialog,
+    "view.properties": () => {
+      const sel = document.activeElement?.closest('[data-keymap-context="explorer"]') ? explorer.current?.selection() : undefined;
+      if (sel) showProperties(sel.node);
+      else setShowProps(true);
+    },
     "view.objectExplorer": () => {
       setShowExplorer(true);
       requestAnimationFrame(() => explorer.current?.focus());
@@ -193,7 +285,7 @@ function Shell() {
         {showExplorer ? (
           <>
             <div className="shrink-0" style={{ width: explorerWidth }}>
-              <ObjectExplorer ref={explorer} onError={setError} />
+              <ObjectExplorer ref={explorer} onError={setError} actions={explorerActions} />
             </div>
             <div
               className="w-1 shrink-0 cursor-col-resize bg-border hover:bg-accent"
@@ -231,20 +323,43 @@ function Shell() {
           ))}
         </div>
         <div className="relative min-h-0 flex-1">
-          {tabs.map((tab) => (
-            <QueryWindow
-              key={tab.model.id}
-              model={tab.model}
-              active={tab.model.id === activeId}
-              initialText={tab.initialText}
-              onNeedConnect={(then) => setConnectFor({ model: tab.model, then })}
-            />
-          ))}
+          {tabs.map((tab) =>
+            tab.edit ? (
+              <EditWindow key={tab.model.id} model={tab.model} node={tab.edit} active={tab.model.id === activeId} onError={setError} />
+            ) : (
+              <QueryWindow
+                key={tab.model.id}
+                model={tab.model}
+                active={tab.model.id === activeId}
+                initialText={tab.initialText}
+                onNeedConnect={(then) => setConnectFor({ model: tab.model, then })}
+              />
+            ),
+          )}
           {tabs.length === 0 ? <div className="p-6 text-fg-muted">{t("empty.title")}</div> : null}
         </div>
         </div>
+        {showProps ? (
+          <div className="w-72 shrink-0 border-l border-border">
+            <PropertiesPanel onClose={() => setShowProps(false)} />
+          </div>
+        ) : null}
       </div>
       <StatusBar snap={activeSnap} />
+      {execProc ? (
+        <ExecProcDialog
+          name={execProc.node.label}
+          params={execProc.params}
+          onCancel={() => setExecProc(undefined)}
+          onOk={(args) => {
+            const node = execProc.node;
+            setExecProc(undefined);
+            void ExplorerService.Script(node.serverId, node.ref, SK.ScriptExecute)
+              .then((text) => openFromExplorer(node, text, { args }))
+              .catch((e) => setError(toUserError(e)));
+          }}
+        />
+      ) : null}
       {connectFor ? (
         <ConnectDialog
           windowId={connectFor.model.id}

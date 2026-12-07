@@ -122,7 +122,7 @@ func (s *Session) Close() error {
 // Execute 執行一個語句並把結果串流給 sink。
 func (s *Session) Execute(ctx context.Context, st driver.Statement, sink driver.ResultSink) error {
 	start := time.Now()
-	rows, err := s.conn.QueryContext(ctx, st.Text)
+	rows, err := s.conn.QueryContext(ctx, st.Text, driver.NamedArgs(st.Text, st.Args)...)
 	if err != nil {
 		return s.stmtErr(ctx, err, st)
 	}

@@ -91,7 +91,7 @@ func (s *Session) Execute(ctx context.Context, st driver.Statement, sink driver.
 	retmsg := &sqlexp.ReturnMessage{}
 	start := time.Now()
 	last := start
-	rows, err := s.conn.QueryContext(ctx, st.Text, retmsg)
+	rows, err := s.conn.QueryContext(ctx, st.Text, append(driver.NamedArgs(st.Text, st.Args), retmsg)...)
 	if err != nil {
 		return s.execErr(ctx, err, st)
 	}

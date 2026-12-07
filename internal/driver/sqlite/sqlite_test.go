@@ -53,6 +53,7 @@ func open(t *testing.T, path string, ro bool) *Session {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
+	t.Cleanup(func() { s.Close() })
 	return s.(*Session)
 }
 

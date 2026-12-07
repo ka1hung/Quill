@@ -26,8 +26,59 @@ type Session interface {
 	UseDatabase(ctx context.Context, name string) error
 	CurrentDatabase(ctx context.Context) (string, error)
 	OpenTranCount(ctx context.Context) (int, error)
+	// Script 產生物件的指令碼（物件總管右鍵「編寫…的指令碼為」、「選取前 1000 個資料列」等）。
+	Script(ctx context.Context, obj ObjectRef, kind ScriptKind) (string, error)
+	// Parameters 回傳預存程序或函數的參數（「執行預存程序」對話框）。
+	Parameters(ctx context.Context, obj ObjectRef) ([]Parameter, error)
+	// ApplyEdit 在交易中套用「編輯前 200 個資料列」的一筆變更；影響列數 ≠ 1 時回滾並回傳 CodeConflict。
+	// 新增時回傳資料庫實際存入的那一列（含 IDENTITY 與預設值），其他操作回傳 nil。
+	ApplyEdit(ctx context.Context, e RowEdit) (map[string]any, error)
+	// EditScript 回傳變更對應的 SQL（只供預覽顯示，值以常值呈現；實際執行一律參數化）。
+	EditScript(e RowEdit) string
 	ReadOnly() bool
 	Close() error
+}
+
+// ScriptKind 是指令碼的種類。
+type ScriptKind string
+
+const (
+	ScriptCreate    ScriptKind = "create"
+	ScriptAlter     ScriptKind = "alter"
+	ScriptDrop      ScriptKind = "drop"
+	ScriptSelect    ScriptKind = "select"
+	ScriptInsert    ScriptKind = "insert"
+	ScriptSelectTop ScriptKind = "selectTop" // 選取前 1000 個資料列
+	ScriptEditTop   ScriptKind = "editTop"   // 編輯前 200 個資料列
+	ScriptExecute   ScriptKind = "execute"   // 執行預存程序：輸入參數以 @名稱 參數化帶入
+)
+
+// Parameter 是預存程序或函數的參數。
+type Parameter struct {
+	Name   string `json:"name"` // 含 @
+	Type   string `json:"type"`
+	Output bool   `json:"output"`
+}
+
+// EditOp 是資料列變更的種類。
+type EditOp string
+
+const (
+	EditUpdate EditOp = "update"
+	EditInsert EditOp = "insert"
+	EditDelete EditOp = "delete"
+)
+
+// RowEdit 是「編輯前 200 個資料列」的一筆變更。值為 nil 表示 NULL。
+type RowEdit struct {
+	Table ObjectRef `json:"table"`
+	Op    EditOp    `json:"op"`
+	// Key 是主鍵（或唯一索引）欄位的原始值，作為 WHERE 條件。
+	Key map[string]any `json:"key,omitempty"`
+	// Original 是被修改欄位的原始值，一併放進 WHERE，用來偵測他人已修改。
+	Original map[string]any `json:"original,omitempty"`
+	// Values 是新值（UPDATE 的 SET、INSERT 的欄位）。
+	Values map[string]any `json:"values,omitempty"`
 }
 
 // ResultSink 接收執行結果。同一個 Execute 內可能有多個結果集。
@@ -94,6 +145,8 @@ type Statement struct {
 	// Start、End 是 Text 在原始指令碼中的位元組位移 [Start, End)。
 	Start int `json:"start"`
 	End   int `json:"end"`
+	// Args 是具名參數（@名稱 → 值），例如「執行預存程序」對話框的輸入值。
+	Args map[string]any `json:"args,omitempty"`
 }
 
 // Column 描述結果集的一個欄位。
