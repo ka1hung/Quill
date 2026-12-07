@@ -1,5 +1,5 @@
 {
-  "$comment": "快捷鍵唯一定義處（依 plan.md 附錄 A）。win＝Windows（與 SSMS 相同）；mac 省略時自動產生 Cmd 版並保留 Ctrl 原版。when＝只在焦點位於該區域（data-keymap-context）時生效，優先於全域綁定。",
+  "$comment": "快捷鍵唯一定義處（依 plan.md 附錄 A）。和弦鍵以逗號分隔（\"Ctrl+K, Ctrl+C\"）。win＝Windows（與 SSMS 相同）；mac 省略時自動產生 Cmd 版並保留 Ctrl 原版。when＝只在焦點位於該區域（data-keymap-context）時生效，優先於全域綁定。",
   "query.execute": { "win": ["F5", "Ctrl+E"] },
   "query.cancel": { "win": ["Alt+Pause"], "mac": ["Cmd+.", "Alt+Pause"] },
   "query.new": { "win": ["Ctrl+N"] },
@@ -21,5 +21,15 @@
   "editor.boxDown": { "win": ["Shift+Alt+ArrowDown"], "when": "editor" },
   "editor.boxLeft": { "win": ["Shift+Alt+ArrowLeft"], "when": "editor" },
   "editor.boxRight": { "win": ["Shift+Alt+ArrowRight"], "when": "editor" },
+  "editor.comment": { "win": ["Ctrl+K, Ctrl+C"], "when": "editor" },
+  "editor.uncomment": { "win": ["Ctrl+K, Ctrl+U"], "when": "editor" },
+  "editor.upper": { "win": ["Ctrl+Shift+U"], "when": "editor" },
+  "editor.lower": { "win": ["Ctrl+Shift+L"], "when": "editor" },
+  "editor.find": { "win": ["Ctrl+F"], "when": "editor" },
+  "editor.replace": { "win": ["Ctrl+H"], "mac": ["Cmd+Alt+F", "Ctrl+H"], "when": "editor" },
+  "query.spHelp": { "win": ["Alt+F1"] },
+  "query.spWho": { "win": ["Ctrl+1"] },
+  "query.spLock": { "win": ["Ctrl+2"] },
+  "tab.close": { "win": ["Ctrl+F4"], "mac": ["Cmd+W", "Ctrl+F4"] },
   "dialog.cancel": { "win": ["Escape"] }
 }

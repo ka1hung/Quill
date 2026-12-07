@@ -1,10 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { chordState } from "../keymap/keymap";
 import type { QuerySnapshot } from "../query/model";
 import { formatElapsed } from "../grid/format";
 import { useI18n } from "../i18n";
 
 function baseName(p: string): string {
   return p.split(/[\\/]/).pop() ?? p;
+}
+
+function subscribeChord(fn: () => void): () => void {
+  chordState.listeners.add(fn);
+  return () => chordState.listeners.delete(fn);
 }
 
 /** 依背景色選擇可讀的文字顏色（WCAG 相對亮度）。 */
@@ -32,6 +38,11 @@ export function StatusBar({ snap }: { snap?: QuerySnapshot }) {
     return () => clearInterval(id);
   }, [running]);
 
+  const chord = useSyncExternalStore(subscribeChord, () => chordState.pending);
+  if (chord) {
+    // 和弦鍵第一段已按下（同 SSMS 狀態列提示）
+    return <div className="flex h-6 shrink-0 items-center border-t border-border bg-chrome px-2 text-[12px]">{t("status.chordPending", { key: chord })}</div>;
+  }
   if (!snap?.conn) {
     return <div className="flex h-6 shrink-0 items-center border-t border-border bg-chrome px-2 text-[12px] text-fg-muted">{t("status.notConnected")}</div>;
   }

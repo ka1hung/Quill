@@ -38,17 +38,53 @@ export function normalizeCombo(combo: string): string {
   return [...MOD_ORDER.filter((m) => mods.has(m)), key].join("+");
 }
 
-/** 平台上實際綁定的組合鍵。Mac 未指定時：每個 Ctrl 組合各產生 Cmd 版，Ctrl 原版也保留。 */
-export function bindingsFor(entry: Entry, platform: Platform): string[] {
-  if (platform === "win") return entry.win.map(normalizeCombo);
-  if (entry.mac) return entry.mac.map(normalizeCombo);
+/** 和弦鍵（SSMS 的 "Ctrl+K, Ctrl+C"）以逗號分隔各段，每段個別正規化。 */
+export function normalizeChord(chord: string): string {
+  return chord
+    .split(/,\s*/)
+    .filter(Boolean)
+    .map(normalizeCombo)
+    .join(", ");
+}
+
+/**
+ * 平台上實際綁定的組合鍵。Mac 未指定時：每個 Ctrl 組合各產生 Cmd 版，
+ * macCtrl 為 true（預設）時 Ctrl 原版也保留；關閉後 Ctrl 交還給 macOS 的 Emacs 式游標鍵。
+ */
+export function bindingsFor(entry: Entry, platform: Platform, macCtrl = true): string[] {
+  if (platform === "win") return entry.win.map(normalizeChord);
+  if (entry.mac) return entry.mac.map(normalizeChord);
   const out: string[] = [];
-  for (const c of entry.win.map(normalizeCombo)) {
-    if (c.includes("Ctrl")) out.push(normalizeCombo(c.replace("Ctrl", "Cmd")));
-    out.push(c);
+  for (const c of entry.win.map(normalizeChord)) {
+    if (c.includes("Ctrl")) {
+      out.push(normalizeChord(c.replaceAll("Ctrl", "Cmd")));
+      if (macCtrl) out.push(c);
+    } else out.push(c);
   }
   return [...new Set(out)];
 }
+
+const MAC_CTRL_KEY = "quill.macCtrlBindings";
+
+/** Mac 上是否同時綁定 Ctrl 原版快捷鍵（設定，預設開啟）。 */
+export function macCtrlEnabled(): boolean {
+  try {
+    return localStorage.getItem(MAC_CTRL_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setMacCtrlEnabled(on: boolean): void {
+  try {
+    localStorage.setItem(MAC_CTRL_KEY, on ? "1" : "0");
+  } catch {
+    /* 無法儲存時只影響本次 */
+  }
+  reinstall?.();
+}
+
+let reinstall: (() => void) | undefined;
 
 const CODE_KEYS: Record<string, string> = {
   Period: ".",
@@ -86,11 +122,11 @@ export function comboFromEvent(e: Pick<KeyboardEvent, "code" | "key" | "ctrlKey"
 const entries = Object.entries(keymapJson).filter(([k]) => k !== "$comment") as [Command, Entry][];
 
 /** 建立組合鍵 → 指令的對照表。 */
-export function buildLookup(platform: Platform, when?: string): Map<string, Command> {
+export function buildLookup(platform: Platform, when?: string, macCtrl = true): Map<string, Command> {
   const map = new Map<string, Command>();
   for (const [cmd, entry] of entries) {
     if (entry.when !== when) continue;
-    for (const combo of bindingsFor(entry, platform)) map.set(combo, cmd);
+    for (const combo of bindingsFor(entry, platform, macCtrl)) map.set(combo, cmd);
   }
   return map;
 }
@@ -99,7 +135,7 @@ export function buildLookup(platform: Platform, when?: string): Map<string, Comm
 export function shortcutLabel(cmd: Command, platform: Platform = detectPlatform()): string {
   const entry = (keymapJson as unknown as Record<string, Entry>)[cmd];
   const first = bindingsFor(entry, platform)[0] ?? "";
-  return platform === "mac" ? first.replace("Cmd", "⌘").replace("Alt", "⌥").replace("Shift", "⇧").replace("Ctrl", "⌃") : first;
+  return platform === "mac" ? first.replaceAll("Cmd", "⌘").replaceAll("Alt", "⌥").replaceAll("Shift", "⇧").replaceAll("Ctrl", "⌃") : first;
 }
 
 type Handler = () => void;
@@ -119,17 +155,52 @@ export function useModal(active = true): void {
   }, [active]);
 }
 
+/** 和弦鍵按下第一段後等待第二段（SSMS 會在狀態列提示）；供介面顯示。 */
+export const chordState = {
+  pending: "",
+  listeners: new Set<() => void>(),
+  set(v: string) {
+    this.pending = v;
+    this.listeners.forEach((fn) => fn());
+  },
+};
+
+const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph", "CapsLock"]);
+
 /** 由頂層呼叫一次：在擷取階段攔截快捷鍵（先於 CodeMirror 等元件）。 */
 export function installKeymap(platform: Platform = detectPlatform()): () => void {
-  const lookup = buildLookup(platform);
-  const contexts = new Map<string, Map<string, Command>>();
-  for (const [, entry] of entries) {
-    if (entry.when && !contexts.has(entry.when)) contexts.set(entry.when, buildLookup(platform, entry.when));
-  }
+  let lookup = new Map<string, Command>();
+  let contexts = new Map<string, Map<string, Command>>();
+  let prefixes = new Set<string>();
+  const build = () => {
+    const macCtrl = macCtrlEnabled();
+    lookup = buildLookup(platform, undefined, macCtrl);
+    contexts = new Map();
+    for (const [, entry] of entries) {
+      if (entry.when && !contexts.has(entry.when)) contexts.set(entry.when, buildLookup(platform, entry.when, macCtrl));
+    }
+    prefixes = new Set();
+    for (const m of [lookup, ...contexts.values()]) for (const k of m.keys()) if (k.includes(", ")) prefixes.add(k.split(", ")[0]);
+  };
+  build();
+  reinstall = build;
   const onKey = (e: KeyboardEvent) => {
-    const combo = comboFromEvent(e);
+    if (MODIFIER_KEYS.has(e.key)) return;
+    let combo = comboFromEvent(e);
     const target = e.target instanceof Element ? e.target : document.activeElement;
     const ctx = target?.closest("[data-keymap-context]")?.getAttribute("data-keymap-context") ?? "";
+    if (chordState.pending) {
+      combo = `${chordState.pending}, ${combo}`;
+      chordState.set("");
+      // 和弦第二段不是任何指令時吞掉這個按鍵（同 SSMS）
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (prefixes.has(combo) && modalDepth === 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      chordState.set(combo);
+      return;
+    }
     const cmd = contexts.get(ctx)?.get(combo) ?? lookup.get(combo);
     if (!cmd) return;
     if (modalDepth > 0 && !cmd.startsWith("dialog.")) return;
@@ -141,7 +212,10 @@ export function installKeymap(platform: Platform = detectPlatform()): () => void
     handler();
   };
   window.addEventListener("keydown", onKey, true);
-  return () => window.removeEventListener("keydown", onKey, true);
+  return () => {
+    window.removeEventListener("keydown", onKey, true);
+    reinstall = undefined;
+  };
 }
 
 /** 直接執行指令（工具列按鈕、選單使用）。 */

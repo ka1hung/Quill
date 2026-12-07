@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { EditorView, basicSetup } from "codemirror";
-import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -9,11 +9,15 @@ import { tags } from "@lezer/highlight";
 import { palette, useColorScheme, type ColorScheme } from "../app/theme";
 import { useCommands } from "../keymap/keymap";
 import { extendBox, type BoxState } from "./box";
+import { changeCase, commentLines, selectedObject, uncommentLines } from "./textops";
+import { openSearchPanel } from "@codemirror/search";
 
 export interface SqlEditorHandle {
   /** 有選取範圍時回傳選取文字，否則回傳整份內容；baseLine 為起始行（從 1 起算）。 */
   getExecutionText(): { text: string; baseLine: number };
   getText(): string;
+  /** Alt+F1 等指令的對象：選取文字，或游標所在的物件名稱。 */
+  getSelectedObject(): string;
   setText(text: string): void;
   gotoLine(line: number): void;
   focus(): void;
@@ -112,6 +116,12 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
   }, [scheme]);
 
   // 方塊選取（Shift+Alt+方向鍵；Alt+拖曳由 basicSetup 的 rectangularSelection 提供）
+  const run = (op: (s: EditorState) => TransactionSpec) => {
+    const v = view.current;
+    if (!v) return;
+    v.dispatch(op(v.state));
+    box.current = undefined;
+  };
   const moveBox = (dLine: number, dCol: number) => {
     const v = view.current;
     if (!v) return;
@@ -124,6 +134,18 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
       "editor.boxDown": () => moveBox(1, 0),
       "editor.boxLeft": () => moveBox(0, -1),
       "editor.boxRight": () => moveBox(0, 1),
+      "editor.comment": () => run((s) => commentLines(s)),
+      "editor.uncomment": () => run((s) => uncommentLines(s)),
+      "editor.upper": () => run((s) => changeCase(s, true)),
+      "editor.lower": () => run((s) => changeCase(s, false)),
+      "editor.find": () => view.current && openSearchPanel(view.current),
+      "editor.replace": () => {
+        const v = view.current;
+        if (!v || !openSearchPanel(v)) {
+          // 面板已開啟時 openSearchPanel 回傳 false；照樣把焦點移到取代欄
+        }
+        v?.dom.querySelector<HTMLInputElement>(".cm-search input[name=replace]")?.focus();
+      },
     },
     focused,
   );
@@ -137,6 +159,7 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
       return { text: v.state.sliceDoc(sel.from, sel.to), baseLine: v.state.doc.lineAt(sel.from).number };
     },
     getText: () => view.current?.state.doc.toString() ?? "",
+    getSelectedObject: () => (view.current ? selectedObject(view.current.state) : ""),
     setText(text: string) {
       const v = view.current;
       if (!v) return;

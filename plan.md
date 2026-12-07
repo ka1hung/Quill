@@ -139,7 +139,7 @@ type ResultSink interface {
 - [x] 查詢視窗分頁標題：`SQLQuery1.sql - 伺服器.資料庫 (登入)`，未存檔加 `*`
 - [x] 狀態列：執行狀態、伺服器、登入、資料庫、耗時、資料列數；依連線「使用自訂色彩」上色
 - [x] 屬性視窗（F4）：選取物件的屬性；選到儲存格時顯示完整內容並格式化 JSON
-- [ ] 快捷鍵：依附錄 A 建立 `keymap.json`；Mac 上 Cmd 版與 Ctrl 原版兩組都綁（Ctrl 版在編輯器內優先於 macOS Emacs 式游標鍵，可在設定關閉）
+- [x] 快捷鍵：依附錄 A 建立 `keymap.json`；Mac 上 Cmd 版與 Ctrl 原版兩組都綁（Ctrl 版在編輯器內優先於 macOS Emacs 式游標鍵，可在設定關閉）
 - [ ] IntelliSense：表名、欄名、別名解析（`別名.` 出欄位）、Ctrl+Shift+R 重新整理快取
 - [ ] 指令面板：Windows Ctrl+Q、Mac Cmd+Shift+P
 - [ ] Ctrl+Shift+E 只執行游標所在語句（加值，可關閉）

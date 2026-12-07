@@ -255,7 +255,11 @@ function Shell() {
     }
   }, [openPaths, t]);
 
-  useCommands({ "query.new": () => void newQuery(), "file.open": () => void openDialog(), "server.connect": connectDialog,
+  useCommands({ "query.new": () => void newQuery(),
+    "tab.close": () => {
+      const id = activeRef.current?.model.id;
+      if (id) closeTab(id);
+    }, "file.open": () => void openDialog(), "server.connect": connectDialog,
     "view.properties": () => {
       const sel = document.activeElement?.closest('[data-keymap-context="explorer"]') ? explorer.current?.selection() : undefined;
       if (sel) showProperties(sel.node);

@@ -176,10 +176,13 @@ export class QueryModel {
   }
 
   /** 執行 SQL。baseLine 是 text 在編輯器中的起始行。 */
-  async execute(text: string, baseLine: number, args?: Record<string, string | null>, saveTitle = ""): Promise<void> {
+  async execute(text: string, baseLine: number, args?: Record<string, string | null>, saveTitle = "", transient = false): Promise<void> {
     if (this.snap.status === "running") return;
-    if (args) this.boundArgs = args;
-    args = this.boundArgs;
+    // transient：Alt+F1 等內建指令的參數只用這一次，不覆蓋「執行預存程序」留下的值
+    if (!transient) {
+      if (args) this.boundArgs = args;
+      args = this.boundArgs;
+    }
     const output = this.snap.output;
     let filePath = "";
     if (output === "file") {

@@ -61,6 +61,7 @@ const zhTW = {
   "tab.untitled": "SQLQuery{n}.sql",
   "tab.notConnected": "未連線",
   "tab.close": "關閉",
+  "status.chordPending": "已按下 ({key})。正在等候第二個按鍵...",
   "status.ready": "就緒",
   "status.executing": "正在執行查詢...",
   "status.succeeded": "查詢已成功執行。",

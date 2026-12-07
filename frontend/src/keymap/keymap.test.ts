@@ -23,6 +23,14 @@ describe("keymap", () => {
     expect(bindingsFor({ win: ["Alt+Pause"], mac: ["Cmd+."] }, "mac")).toEqual(["Cmd+."]);
   });
 
+  it("supports chords and the mac Ctrl option", () => {
+    expect(bindingsFor({ win: ["ctrl+k, ctrl+c"] }, "win")).toEqual(["Ctrl+K, Ctrl+C"]);
+    expect(bindingsFor({ win: ["Ctrl+K, Ctrl+C"] }, "mac")).toEqual(["Cmd+K, Cmd+C", "Ctrl+K, Ctrl+C"]);
+    expect(bindingsFor({ win: ["Ctrl+E", "F5"] }, "mac", false)).toEqual(["Cmd+E", "F5"]);
+    expect(buildLookup("win", "editor").get("Ctrl+K, Ctrl+C")).toBe("editor.comment");
+    expect(buildLookup("mac").get("Cmd+W")).toBe("tab.close");
+  });
+
   it("builds combos from keyboard events by physical key", () => {
     expect(comboFromEvent(ev("KeyE", { ctrlKey: true }, "e"))).toBe("Ctrl+E");
     expect(comboFromEvent(ev("F5", {}, "F5"))).toBe("F5");

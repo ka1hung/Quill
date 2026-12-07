@@ -60,6 +60,7 @@ const en: Messages = {
   "tab.untitled": "SQLQuery{n}.sql",
   "tab.notConnected": "not connected",
   "tab.close": "Close",
+  "status.chordPending": "({key}) was pressed. Waiting for second key of chord...",
   "status.ready": "Ready",
   "status.executing": "Executing query...",
   "status.succeeded": "Query executed successfully.",

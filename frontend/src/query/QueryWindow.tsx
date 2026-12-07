@@ -4,6 +4,7 @@ import { ResultsPane } from "./ResultsPane";
 import type { QueryModel } from "./model";
 import { useCommands } from "../keymap/keymap";
 import { useI18n } from "../i18n";
+import { systemQuery } from "./system";
 
 export interface QueryWindowHandle {
   execute(): void;
@@ -47,6 +48,15 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
     };
   }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** 內建系統查詢（Alt+F1、Ctrl+1、Ctrl+2）：結果顯示在這個視窗，不改動編輯器內容。 */
+  const runSystem = (text: string, args?: Record<string, string | null>) => {
+    if (!model.getSnapshot().conn) {
+      onNeedConnect?.(() => void model.execute(text, 1, args, t("toolbar.saveResults"), true));
+      return;
+    }
+    void model.execute(text, 1, args, t("toolbar.saveResults"), true);
+  };
+
   const save = (saveAs: boolean) =>
     void model
       .save(t("file.saveTitle"), t("tab.untitled", { n: model.number }), t("file.filterSQL"), saveAs)
@@ -60,6 +70,19 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
       "query.cancel": () => model.cancel(),
       "results.toggle": () => model.toggleResults(),
       "file.save": () => save(false),
+      "query.spHelp": () => {
+        const obj = editor.current?.getSelectedObject() ?? "";
+        const sys = systemQuery(model.dialect, "help", obj);
+        if (sys) runSystem(sys.text, sys.args);
+      },
+      "query.spWho": () => {
+        const sys = systemQuery(model.dialect, "who", "");
+        if (sys) runSystem(sys.text, sys.args);
+      },
+      "query.spLock": () => {
+        const sys = systemQuery(model.dialect, "lock", "");
+        if (sys) runSystem(sys.text, sys.args);
+      },
       "file.saveAs": () => save(true),
     },
     active,
