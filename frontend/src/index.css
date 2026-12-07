@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: "Segoe UI", "Microsoft JhengHei UI", -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+  user-select: none;
+}

@@ -1,0 +1,245 @@
+# Quill 開發計畫（plan.md）
+
+> SQLite + MSSQL 跨平台查詢工具，macOS + Windows，GUI，操作照抄 SSMS。
+> 完整設計規格見 Claude Doc「SQLite + MSSQL 跨平台查詢工具 設計規格」；本檔是 Claude Code 的執行清單。
+> 規則：開工前讀 `CLAUDE.md` 與 `DESIGN_CONSTITUTION.md`。每完成一項就勾選並 commit。
+
+## 已定案
+
+| 項目 | 決定 |
+| --- | --- |
+| 名稱 | Quill；repo 建議 `quill-sql`（private，穩定後 MIT 開源） |
+| 平台 | macOS（arm64 + amd64 Universal）、Windows x64；Linux 不做 |
+| 使用者 | Kaihung、同事、案場使用者；都習慣 SSMS，部分完全不會 SQL |
+| 操作基底 | 照抄 SSMS（用語、快捷鍵、右鍵選單、行為）；加值功能不得改變 SSMS 行為 |
+| 資料庫 | 只做 SQLite 與 MSSQL（SQL Server 2016 以上） |
+| 遠端 | VPN 或直連；不做 SSH 通道 |
+| 不做 | 其他資料庫、SSH、排程備份、帳號權限管理、SQL Agent |
+
+## 技術選型
+
+- 桌面：Wails v3（Go 後端 + WebView 前端）
+- SQLite：`modernc.org/sqlite`（純 Go，禁止 CGO）
+- MSSQL：`github.com/microsoft/go-mssqldb`
+- 前端：React + TypeScript（strict）+ Tailwind
+- SQL 編輯器：CodeMirror 6 + `@codemirror/lang-sql`（MSSQL / SQLite 方言）
+- 結果方格：Glide Data Grid
+- 密碼：`github.com/zalando/go-keyring`（macOS Keychain / Windows 認證管理員）
+- 本機資料：內嵌 SQLite（連線、歷史、分頁內容、設定）
+- xlsx：自製 sheetio（P1；P0 只做 CSV）
+
+## 目錄結構（目標）
+
+```text
+/
+├─ main.go
+├─ internal/
+│  ├─ driver/            # Driver / Session 介面與共用型別
+│  │  ├─ sqlite/
+│  │  └─ mssql/
+│  ├─ splitter/          # GO 分批、分號切句、游標所在語句判斷
+│  ├─ service/           # Wails 綁定：Connection / Query / Schema / Export / History / Maintenance
+│  ├─ store/             # 本機 SQLite
+│  ├─ secret/            # go-keyring 包裝
+│  ├─ export/
+│  └─ querypack/         # 查詢按鈕（P1）
+├─ frontend/src/
+│  ├─ app/               # 版面、視窗分割、狀態列
+│  ├─ explorer/          # 物件總管
+│  ├─ editor/            # CodeMirror 設定、IntelliSense
+│  ├─ grid/              # Glide Data Grid 包裝、篩選列
+│  ├─ keymap/            # keymap.json 與綁定
+│  ├─ palette/           # 指令面板
+│  ├─ dialogs/           # 連接到伺服器、維護工具對話框
+│  └─ i18n/              # zh-TW、en
+├─ docs/
+├─ plan.md
+├─ CLAUDE.md
+└─ DESIGN_CONSTITUTION.md
+```
+
+## 核心介面（Go）
+
+```go
+type Driver interface {
+    Name() string // "sqlite" | "mssql"
+    Open(ctx context.Context, cfg ConnConfig) (Session, error)
+}
+
+type Session interface {
+    ListObjects(ctx context.Context, parent ObjectRef) ([]Object, error)
+    Describe(ctx context.Context, obj ObjectRef) (*TableInfo, error)
+    Split(sql string) []Statement
+    Execute(ctx context.Context, st Statement, sink ResultSink) error
+    UseDatabase(ctx context.Context, name string) error
+    OpenTranCount(ctx context.Context) (int, error)
+    ReadOnly() bool
+    Close() error
+}
+
+type ResultSink interface {
+    BeginResultSet(cols []Column)
+    Rows(batch [][]any)
+    Message(m Message) // PRINT、(N 個資料列受到影響)、警告、錯誤＋行號
+    EndResultSet(rowCount int64)
+}
+```
+
+---
+
+## 階段 0：專案骨架
+
+- [x] 用 Wails v3 的 React + TypeScript 範本建立專案（指令以當時 wails3 文件為準），加入 Tailwind
+- [ ] 設定 `CGO_ENABLED=0`，確認 macOS 與 Windows 都能編譯
+- [ ] GitHub Actions：push 時跑 `go test ./...` 與前端 lint／typecheck；打 `v*` tag 時產出 macOS Universal .app（包 .dmg）與 Windows .exe（可攜）＋ NSIS 安裝檔，上傳 Releases
+- [ ] 建立 `internal/driver` 介面與共用型別
+- [ ] 建立 i18n 骨架（zh-TW 為預設，en 為次要），用語依 `DESIGN_CONSTITUTION.md` 用語表
+- [ ] 深淺色主題跟隨系統
+
+**驗收**：兩平台 CI 綠燈、產物可執行並顯示空白主視窗。
+
+## 階段 1：SQLite 核心
+
+- [ ] `driver/sqlite`：開檔（含 `mode=ro` 唯讀）、`busy_timeout` 預設 5000 ms、外鍵 PRAGMA
+- [ ] `splitter`：SQLite 分號切句（略過字串、註解、CREATE TRIGGER 內的分號），附單元測試
+- [ ] `QueryService`：每個查詢視窗一個 goroutine + context；結果以 Wails 事件分批推送（先 1,000 列，捲動再取；上限預設 100,000 列，可設定）
+- [ ] 取消執行：cancel context
+- [ ] 前端：查詢視窗（CodeMirror，語法高亮）、結果窗格（Glide Data Grid）、訊息分頁
+- [ ] 拖曳 .db 檔進視窗即開；macOS / Windows 檔案關聯雙擊開啟
+- [ ] 型別呈現：NULL 淡黃底、decimal 以字串傳遞、BLOB 顯示前 32 bytes 十六進位＋長度
+
+**驗收**：開 100 MB 的 SQLite 檔、跑 SELECT 10 萬列，捲動不卡；執行中可取消。
+
+## 階段 2：MSSQL 與查詢體驗 → 內部 v0.1
+
+- [ ] `driver/mssql`：SQL 驗證、Windows 驗證（Windows 用目前身分；Mac 用 網域\帳號＋密碼）、具名執行個體 `host\SQLEXPRESS`、加密選項、信任伺服器憑證、連線逾時、應用程式名稱
+- [ ] 連到 2016 以前的版本時，顯示「不支援的 SQL Server 版本」而不是 TLS 錯誤
+- [ ] `splitter`：`GO` 分批（含 `GO 5`），單元測試涵蓋字串／註解內的 GO
+- [ ] 多結果集：同一個「結果」分頁內上下排列
+- [ ] 訊息分頁：PRINT、「(N 個資料列受到影響)」、每句耗時、錯誤＋行號（雙擊跳行）
+- [ ] 型別：uniqueidentifier 轉標準 GUID 字串、datetime2 含毫秒、varchar 中文依定序解碼
+- [ ] 「連接到伺服器」對話框（照 SSMS）：伺服器類型（Database Engine／SQLite 檔案）、伺服器名稱、驗證、登入、密碼、記住密碼；「選項 >>」：連接到資料庫、加密、信任伺服器憑證、逾時、使用自訂色彩
+- [ ] 測試連線的白話診斷：連不到主機、SQL Browser 沒開、TLS 失敗、未開 SQL 驗證
+- [ ] 密碼存 go-keyring；連線清單存本機 SQLite（不含密碼）
+- [ ] 整合測試：`//go:build integration`，用 Docker `mcr.microsoft.com/mssql/server`
+
+**驗收**：能連公司內 MSSQL 與案場 SQLEXPRESS；跑含 GO 與多結果集的指令碼結果正確 → 發 v0.1，自己天天用。
+
+## 階段 3：SSMS 操作層
+
+- [ ] 物件總管（F8）：伺服器 › 資料庫 › 資料表 › 資料行／索引鍵／條件約束／觸發程序／索引；檢視；可程式性 › 預存程序／函數。SQLite 套用同一棵樹
+- [ ] 物件總管頂端即時篩選框（加值）
+- [ ] 焦點在物件總管時 F5 = 重新整理
+- [ ] 右鍵選單：選取前 1000 個資料列、編輯前 200 個資料列、編寫資料表的指令碼為 › CREATE／SELECT／INSERT 至 › 新增查詢編輯器視窗／剪貼簿、重新整理、屬性；預存程序：修改、執行預存程序（參數對話框）；檢視／函數：編寫指令碼為 › CREATE／ALTER／DROP
+- [ ] 編輯前 200 個資料列：需主鍵或唯一索引；離開該列即寫回；最下方空白列新增；UPDATE 的 WHERE 帶主鍵＋原始值，影響列數 ≠ 1 就回滾並提示「資料已被其他人修改」；自訂色彩為紅色的連線改為暫存＋套用前預覽 SQL
+- [ ] 拖曳：資料表拖進查詢視窗帶入 `[dbo].[名稱]`；「資料行」資料夾帶入整串欄位
+- [ ] 方塊選取與多游標（Alt+拖曳、Shift+Alt+方向鍵）
+- [ ] 工具列：新增查詢、可用的資料庫下拉、執行、取消執行查詢、結果到方格／文字／檔案
+- [ ] 查詢視窗分頁標題：`SQLQuery1.sql - 伺服器.資料庫 (登入)`，未存檔加 `*`
+- [ ] 狀態列：執行狀態、伺服器、登入、資料庫、耗時、資料列數；依連線「使用自訂色彩」上色
+- [ ] 屬性視窗（F4）：選取物件的屬性；選到儲存格時顯示完整內容並格式化 JSON
+- [ ] 快捷鍵：依附錄 A 建立 `keymap.json`；Mac 上 Cmd 版與 Ctrl 原版兩組都綁（Ctrl 版在編輯器內優先於 macOS Emacs 式游標鍵，可在設定關閉）
+- [ ] IntelliSense：表名、欄名、別名解析（`別名.` 出欄位）、Ctrl+Shift+R 重新整理快取
+- [ ] 指令面板：Windows Ctrl+Q、Mac Cmd+Shift+P
+- [ ] Ctrl+Shift+E 只執行游標所在語句（加值，可關閉）
+- [ ] 自動保存所有查詢視窗內容；查詢歷史（時間、連線、耗時、列數，可搜尋、可重跑）
+
+**驗收**：請一位習慣 SSMS 的同事不看說明完成「連線 → 找表 → 選取前 1000 列 → 改一筆 → 匯出」。
+
+## 階段 4：防呆、篩選與匯出 → v1.0
+
+- [ ] 唯讀連線：SQLite `mode=ro`；MSSQL 在 Go 端擋下非 SELECT 語句（不能只靠前端）
+- [ ] UPDATE／DELETE 無 WHERE 時確認，並顯示預估影響列數
+- [ ] 未認可的交易：關閉查詢視窗或程式時若 `@@TRANCOUNT > 0`，詢問是否認可；狀態列顯示開著的交易數
+- [ ] 方格右鍵：複製、連同標頭一起複製（Ctrl+Shift+C）、全選、另存結果、複製為 › INSERT／JSON／Markdown
+- [ ] 方格篩選列（「選取前 1000 個資料列」結果上方）：每欄條件（等於、包含、大於、介於、是空的）＋點欄標題排序，改寫 WHERE／ORDER BY 重跑，產生的 SQL 可展開檢視
+- [ ] 儲存格右鍵：只看這個值、排除這個值
+- [ ] 匯出 CSV（重新執行查詢並串流寫檔，不受方格上限限制）
+- [ ] 歷史紀錄：一鍵清除；選項「不記錄含 PASSWORD 的語句」
+- [ ] 破壞性操作（關查詢視窗、刪連線、清歷史）5 秒內可復原
+- [ ] Ctrl／Cmd + 滾輪縮放字型
+
+**驗收**：P0 全部完成 → 發 v1.0。
+
+## 階段 5：P1
+
+- [ ] 已註冊的伺服器（Ctrl+Alt+G）：連線分群組（依案場）
+- [ ] 範本總管（Ctrl+Alt+T）＋ 指定範本參數值（Ctrl+Shift+M）
+- [ ] 物件總管詳細資料（F7）：物件、資料列數、建立日期
+- [ ] 書籤（Ctrl+K, Ctrl+K／Ctrl+K, Ctrl+N）
+- [ ] 包括用戶端統計資料（Shift+Alt+S）
+- [ ] 查詢選項（SET NOCOUNT、交易隔離等級、逾時），可存為連線預設
+- [ ] 分割查詢視窗
+- [ ] 查詢按鈕：載入查詢包（格式見附錄 B），使用者填表即執行；依系統打包
+- [ ] 查詢設計工具（Ctrl+Shift+Q）：加入資料表、勾欄位、拖線建關聯，產生 SELECT
+- [ ] 找這個值在哪裡：搜尋整個資料庫的文字欄位，大資料庫先警告
+- [ ] 外鍵跳轉：點外鍵值開啟被參照的列
+- [ ] 欄位中文說明：MSSQL 讀 MS_Description；SQLite 從查詢包讀
+- [ ] 白話錯誤訊息（無效的物件名稱、權限不足、型別轉換失敗、逾時）
+- [ ] 維護工具（資料庫右鍵 › 工作）：備份（完整／差異、僅複本、進度；Express 隱藏壓縮）、還原（列出備份內檔案、改名與位置、覆蓋需二次確認）、匯入資料（CSV／xlsx，欄位對應、bulk copy）、匯出資料、產生指令碼；路徑標明「伺服器上」；先檢查權限與空間；背景執行可取消；唯讀連線只開放備份／匯出／產生指令碼；每個對話框有「產生指令碼」按鈕。SQLite 備份用 `VACUUM INTO`，還原前自動備份目前檔案
+- [ ] 匯出 xlsx（sheetio）、JSON
+- [ ] 表結構檢視（欄位、索引、外鍵、觸發程序）
+- [ ] 連線設定匯出／匯入（不含密碼）
+- [ ] 自動更新檢查（GitHub Releases）
+
+## 之後再評估（P2）
+
+對整組已註冊伺服器查詢、活動監視器、圖形化執行計畫（Ctrl+L／Ctrl+M）、ER 圖、資料比對、MSSQL ↔ SQLite 複製資料表、DBCC CHECKDB／integrity_check、本機 Ollama 用中文產生 SQL（先顯示 SQL、預設只允許 SELECT）。
+
+---
+
+## 附錄 A：快捷鍵（keymap.json 依此建立）
+
+| 動作 | Windows（＝SSMS） | Mac（另外 Ctrl 原版也綁） |
+| --- | --- | --- |
+| 執行 | F5／Ctrl+E | F5／Cmd+E |
+| 取消執行中的查詢 | Alt+Break | Cmd+. |
+| 新增查詢 | Ctrl+N | Cmd+N |
+| 顯示／隱藏結果窗格 | Ctrl+R | Cmd+R |
+| 結果到方格／文字／檔案 | Ctrl+D／Ctrl+T／Ctrl+Shift+F | Cmd+D／Cmd+T／Cmd+Shift+F |
+| 註解／取消註解 | Ctrl+K, Ctrl+C／Ctrl+K, Ctrl+U | Cmd+K, Cmd+C／Cmd+K, Cmd+U |
+| 設書籤／下一個書籤 | Ctrl+K, Ctrl+K／Ctrl+K, Ctrl+N | Cmd+K, Cmd+K／Cmd+K, Cmd+N |
+| sp_help（選取物件） | Alt+F1 | Option+F1 |
+| sp_who／sp_lock（MSSQL） | Ctrl+1／Ctrl+2 | Cmd+1／Cmd+2 |
+| 重新整理 IntelliSense | Ctrl+Shift+R | Cmd+Shift+R |
+| 指定範本參數值 | Ctrl+Shift+M | Cmd+Shift+M |
+| 轉大寫／轉小寫 | Ctrl+Shift+U／Ctrl+Shift+L | Cmd+Shift+U／Cmd+Shift+L |
+| 方塊選取 | Alt+拖曳／Shift+Alt+方向鍵 | Option+拖曳／Shift+Option+方向鍵 |
+| 尋找／取代 | Ctrl+F／Ctrl+H | Cmd+F／Cmd+Option+F |
+| 物件總管／詳細資料／屬性 | F8／F7／F4 | F8／F7／F4 |
+| 已註冊的伺服器 | Ctrl+Alt+G | Cmd+Option+G |
+| 範本總管 | Ctrl+Alt+T | Cmd+Option+T |
+| 在編輯器中設計查詢 | Ctrl+Shift+Q | Ctrl+Shift+Q（Cmd+Shift+Q 是系統登出） |
+| 包括用戶端統計資料 | Shift+Alt+S | Shift+Option+S |
+| 方格連同標頭一起複製 | Ctrl+Shift+C | Cmd+Shift+C |
+| 關閉查詢視窗 | Ctrl+F4 | Cmd+W |
+| 指令面板（加值） | Ctrl+Q | Cmd+Shift+P |
+| 只執行游標所在語句（加值） | Ctrl+Shift+E | Cmd+Shift+E |
+| 估計／實際執行計畫（P2） | Ctrl+L／Ctrl+M | Cmd+L／Ctrl+M |
+
+註：Mac 上 Cmd+H（隱藏）、Cmd+M（最小化）、Cmd+Q（結束）、Cmd+Shift+Q（登出）保留給系統。
+
+## 附錄 B：查詢包格式（P1，草案）
+
+```json
+{
+  "name": "VAM 常用查詢",
+  "driver": "mssql",
+  "queries": [
+    {
+      "id": "card-today",
+      "title": "查某張卡今天的刷卡紀錄",
+      "params": [
+        { "name": "CardNo", "label": "卡號", "type": "string", "required": true },
+        { "name": "Day", "label": "日期", "type": "date", "default": "today" }
+      ],
+      "sql": "SELECT ... WHERE CardNo = @CardNo AND ...",
+      "columns": { "CardNo": "卡號" }
+    }
+  ]
+}
+```
+
+- 參數一律用 `@名稱`，以參數化方式執行（SQLite 與 MSSQL 都支援 `@` 前綴）
+- `columns` 提供欄位中文名稱，也作為 SQLite 的欄位說明來源
+- 查詢包內的 SQL 若含非 SELECT 語句，在唯讀連線下不可執行
