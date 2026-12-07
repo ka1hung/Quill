@@ -18,6 +18,7 @@
   "view.objectExplorer": { "win": ["F8"] },
   "explorer.refresh": { "win": ["F5"], "when": "explorer" },
   "view.history": { "win": [] },
+  "view.registeredServers": { "win": ["Ctrl+Alt+G"], "mac": ["Cmd+Alt+G"] },
   "view.properties": { "win": ["F4"] },
   "edit.setNull": { "win": ["Ctrl+0"], "when": "editgrid" },
   "edit.deleteRow": { "win": ["Delete"], "when": "editgrid" },

@@ -61,3 +61,17 @@ export interface HistoryEntry {
     "rows": number;
     "ok": boolean;
 }
+
+/**
+ * Registration 是「已註冊的伺服器」中的一筆：指向一個已儲存的連線，另有顯示名稱與所屬群組。
+ */
+export interface Registration {
+    "id": string;
+    "connId": string;
+    "name": string;
+
+    /**
+     * 空字串＝最上層
+     */
+    "group": string;
+}

@@ -134,6 +134,33 @@ export interface OpenFilesEvent {
 }
 
 /**
+ * RegisteredServer 是畫面顯示用的一筆註冊（含連線的伺服器、登入與色彩；不含密碼）。
+ */
+export interface RegisteredServer {
+    "id": string;
+    "connId": string;
+    "name": string;
+
+    /**
+     * 空字串＝最上層
+     */
+    "group": string;
+    "driver": string;
+    "server": string;
+    "user": string;
+    "color": string;
+    "readOnly": boolean;
+}
+
+/**
+ * RegisteredTree 是已註冊的伺服器的群組與註冊。
+ */
+export interface RegisteredTree {
+    "groups": string[] | null;
+    "servers": RegisteredServer[] | null;
+}
+
+/**
  * ResultSetEvent：一個新的結果集開始。
  */
 export interface ResultSetEvent {

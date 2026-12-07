@@ -149,10 +149,13 @@ const btnCls =
  */
 export function ConnectDialog({
   windowId,
+  initialConnId,
   onConnected,
   onCancel,
 }: {
   windowId: string;
+  /** 預先選好的已儲存連線；未指定時帶入最近一筆。 */
+  initialConnId?: string;
   onConnected: (conn: ConnInfo) => void;
   onCancel: () => void;
 }) {
@@ -174,13 +177,14 @@ export function ConnectDialog({
     void ConnectionService.List().then((list) => {
       if (!alive || !list) return;
       setSaved(list);
-      if (list[0]) setForm(fromSaved(list[0]));
+      const first = list.find((c) => c.id === initialConnId) ?? list[0];
+      if (first) setForm(fromSaved(first));
       serverInput.current?.select();
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [initialConnId]);
 
   const cancel = () => {
     if (busy) {

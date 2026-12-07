@@ -4,5 +4,6 @@
 export type {
     Connection,
     Draft,
-    HistoryEntry
+    HistoryEntry,
+    Registration
 } from "./models.js";

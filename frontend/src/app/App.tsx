@@ -24,6 +24,7 @@ import {
   ExplorerService,
   HistoryService,
   QueryService,
+  RegisteredService,
 } from "../../bindings/quill/internal/service";
 import {
   ObjectExplorer,
@@ -44,6 +45,9 @@ import { ErrorDialog } from "./ErrorDialog";
 import { syncHistorySettings } from "./settings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { UndoToast } from "./UndoToast";
+import { RegisteredServers } from "../registered/RegisteredServers";
+import { RegisterDialog } from "../registered/RegisterDialog";
+import type { RegisteredServer } from "../../bindings/quill/internal/service/models";
 import { deferDestructive, flushPending } from "./undo";
 import { CommandPalette } from "./CommandPalette";
 import { HistoryDialog } from "./HistoryDialog";
@@ -106,6 +110,17 @@ function Shell() {
   const [connectFor, setConnectFor] = useState<{
     model: QueryModel;
     then?: () => void;
+    /** 預先選好的已儲存連線（已註冊的伺服器連不上時）。 */
+    connId?: string;
+  }>();
+  // 已註冊的伺服器（Ctrl+Alt+G）：顯示在物件總管上方
+  const [showRegistered, setShowRegistered] = useState(false);
+  const [registeredHeight, setRegisteredHeight] = useState(220);
+  const [registeredRev, setRegisteredRev] = useState(0);
+  const [registerFrom, setRegisterFrom] = useState<{
+    driver: string;
+    server: string;
+    user: string;
   }>();
   const active = tabs.find((x) => x.model.id === activeId);
   const activeSnap = useSyncExternalStore(
@@ -260,6 +275,18 @@ function Shell() {
         })();
       }),
     [settleTransactions],
+  );
+
+  /** 已註冊的伺服器：雙擊以已記住的密碼開新查詢視窗；連不上時開「連接到伺服器」並選好該連線。 */
+  const connectRegistered = useCallback(
+    (s: RegisteredServer) => {
+      const model = new QueryModel();
+      addTab({ model });
+      RegisteredService.Connect(model.id, s.id)
+        .then((conn) => model.setConn(conn))
+        .catch(() => setConnectFor({ model, connId: s.connId }));
+    },
+    [addTab],
   );
 
   /** 從查詢歷史開啟：新查詢視窗、連到當時的伺服器與資料庫；run 時連上後直接執行。 */
@@ -443,6 +470,12 @@ function Shell() {
     },
     properties: (n) => showProperties(n),
     disconnect: (n) => void ExplorerService.Disconnect(n.serverId),
+    register: (n) =>
+      setRegisterFrom({
+        driver: n.server?.driver ?? "",
+        server: n.server?.server ?? "",
+        user: n.server?.user ?? "",
+      }),
   };
 
   /** 開啟檔案：SQLite 檔開新查詢視窗並連線；.sql 載入新查詢視窗。 */
@@ -500,6 +533,7 @@ function Shell() {
     "query.new": () => void newQuery(),
     "palette.open": () => setShowPalette(true),
     "view.history": () => setShowHistory(true),
+    "view.registeredServers": () => setShowRegistered((v) => !v),
     "tab.close": () => {
       const id = activeRef.current?.model.id;
       if (id) void closeTab(id);
@@ -591,14 +625,59 @@ function Shell() {
     >
       <Toolbar model={active?.model} snap={activeSnap} onError={setError} />
       <div className="flex min-h-0 flex-1">
-        {showExplorer ? (
+        {showExplorer || showRegistered ? (
           <>
-            <div className="shrink-0" style={{ width: explorerWidth }}>
-              <ObjectExplorer
-                ref={explorer}
-                onError={setError}
-                actions={explorerActions}
-              />
+            <div
+              className="flex shrink-0 flex-col"
+              style={{ width: explorerWidth }}
+            >
+              {showRegistered ? (
+                <div
+                  className={showExplorer ? "shrink-0" : "min-h-0 flex-1"}
+                  style={
+                    showExplorer ? { height: registeredHeight } : undefined
+                  }
+                >
+                  <RegisteredServers
+                    key={registeredRev}
+                    onConnect={connectRegistered}
+                    onClose={() => setShowRegistered(false)}
+                    onError={setError}
+                  />
+                </div>
+              ) : null}
+              {showRegistered && showExplorer ? (
+                <div
+                  className="h-1 shrink-0 cursor-row-resize bg-border hover:bg-accent"
+                  onPointerDown={(e) => {
+                    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+                    const startY = e.clientY;
+                    const startH = registeredHeight;
+                    const move = (ev: PointerEvent) =>
+                      setRegisteredHeight(
+                        Math.min(
+                          window.innerHeight - 200,
+                          Math.max(80, startH + ev.clientY - startY),
+                        ),
+                      );
+                    const up = () => {
+                      window.removeEventListener("pointermove", move);
+                      window.removeEventListener("pointerup", up);
+                    };
+                    window.addEventListener("pointermove", move);
+                    window.addEventListener("pointerup", up);
+                  }}
+                />
+              ) : null}
+              {showExplorer ? (
+                <div className="min-h-0 flex-1">
+                  <ObjectExplorer
+                    ref={explorer}
+                    onError={setError}
+                    actions={explorerActions}
+                  />
+                </div>
+              ) : null}
             </div>
             <div
               className="w-1 shrink-0 cursor-col-resize bg-border hover:bg-accent"
@@ -702,12 +781,25 @@ function Shell() {
       {connectFor ? (
         <ConnectDialog
           windowId={connectFor.model.id}
+          initialConnId={connectFor.connId}
           onConnected={(conn) => {
             connectFor.model.setConn(conn);
             setConnectFor(undefined);
             connectFor.then?.();
           }}
           onCancel={() => setConnectFor(undefined)}
+        />
+      ) : null}
+      {registerFrom ? (
+        <RegisterDialog
+          group=""
+          match={registerFrom}
+          onDone={() => {
+            setRegisterFrom(undefined);
+            setShowRegistered(true);
+            setRegisteredRev((n) => n + 1);
+          }}
+          onCancel={() => setRegisterFrom(undefined)}
         />
       ) : null}
       {showPalette ? (

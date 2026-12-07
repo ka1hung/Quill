@@ -164,7 +164,7 @@ type ResultSink interface {
 
 ## 階段 5：P1
 
-- [ ] 已註冊的伺服器（Ctrl+Alt+G）：連線分群組（依案場）
+- [x] 已註冊的伺服器（Ctrl+Alt+G）：連線分群組（依案場）
 - [ ] 範本總管（Ctrl+Alt+T）＋ 指定範本參數值（Ctrl+Shift+M）
 - [ ] 物件總管詳細資料（F7）：物件、資料列數、建立日期
 - [ ] 書籤（Ctrl+K, Ctrl+K／Ctrl+K, Ctrl+N）

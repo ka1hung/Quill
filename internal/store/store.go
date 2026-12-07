@@ -78,6 +78,16 @@ var migrations = []string{
 		read_only INTEGER NOT NULL DEFAULT 0,
 		updated INTEGER NOT NULL DEFAULT 0
 	)`,
+	// 已註冊的伺服器（Ctrl+Alt+G）：群組與註冊（指向已儲存的連線）
+	`CREATE TABLE server_groups (
+		name TEXT PRIMARY KEY
+	);
+	CREATE TABLE registered_servers (
+		id TEXT PRIMARY KEY,
+		conn_id TEXT NOT NULL,
+		name TEXT NOT NULL DEFAULT '',
+		group_name TEXT NOT NULL DEFAULT ''
+	)`,
 }
 
 // Open 開啟（必要時建立）本機設定資料庫。

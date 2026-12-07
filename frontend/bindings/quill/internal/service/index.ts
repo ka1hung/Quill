@@ -6,12 +6,14 @@ import * as ConnectionService from "./connectionservice.js";
 import * as ExplorerService from "./explorerservice.js";
 import * as HistoryService from "./historyservice.js";
 import * as QueryService from "./queryservice.js";
+import * as RegisteredService from "./registeredservice.js";
 export {
     AppService,
     ConnectionService,
     ExplorerService,
     HistoryService,
-    QueryService
+    QueryService,
+    RegisteredService
 };
 
 export type {
@@ -24,6 +26,8 @@ export type {
     FilterSort,
     MessageEvent,
     OpenFilesEvent,
+    RegisteredServer,
+    RegisteredTree,
     ResultSetEvent,
     RowRange,
     RowsEvent,
