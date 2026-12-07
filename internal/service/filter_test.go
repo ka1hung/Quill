@@ -51,6 +51,12 @@ func TestFilterQuery(t *testing.T) {
 	if rows := run(FilterRequest{Conds: []FilterCond{{Column: "memo", Op: FilterIsNull}}}); len(rows) != 1 || rows[0][1] != "apple" {
 		t.Fatalf("null: %v", rows)
 	}
+	if rows := run(FilterRequest{Conds: []FilterCond{{Column: "memo", Op: FilterNotEquals, Value: "x"}}}); len(rows) != 3 {
+		t.Fatalf("ne keeps NULL: %v", rows)
+	}
+	if rows := run(FilterRequest{Conds: []FilterCond{{Column: "memo", Op: FilterNotNull}}}); len(rows) != 3 {
+		t.Fatalf("not null: %v", rows)
+	}
 	if rows := run(FilterRequest{Sort: []FilterSort{{Column: "name"}}}); len(rows) != 4 || rows[0][1] != "50%_off" {
 		t.Fatalf("sort: %v", rows)
 	}

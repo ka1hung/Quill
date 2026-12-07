@@ -5,7 +5,15 @@ import type {
 } from "../../bindings/quill/internal/service/models";
 import { useI18n } from "../i18n";
 
-const OPS = ["eq", "contains", "gt", "between", "null"] as const;
+const OPS = [
+  "eq",
+  "ne",
+  "contains",
+  "gt",
+  "between",
+  "null",
+  "notnull",
+] as const;
 
 interface Props {
   columns: string[];
@@ -92,7 +100,7 @@ export function FilterBar({
               </option>
             ))}
           </select>
-          {c.op !== "null" && (
+          {c.op !== "null" && c.op !== "notnull" && (
             <input
               aria-label={t("filter.value")}
               className={input}

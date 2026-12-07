@@ -14,7 +14,7 @@ import "@glideapps/glide-data-grid/dist/index.css";
 import type { ResultSetMeta } from "../query/model";
 import { palette, useColorScheme } from "../app/theme";
 import { useI18n } from "../i18n";
-import { formatCell, isNumericType } from "./format";
+import { formatCell, isBlob, isNumericType, type CellValue } from "./format";
 import { setProperties } from "../properties/store";
 import { Clipboard, Dialogs } from "@wailsio/runtime";
 import { QueryService } from "../../bindings/quill/internal/service";
@@ -30,6 +30,8 @@ interface Props {
   /** 篩選列的排序狀態（欄標題顯示 ▲▼）；onSort 有值時點欄標題切換排序。 */
   sort?: FilterSort[];
   onSort?: (column: string) => void;
+  /** 儲存格右鍵「只看這個值／排除這個值」（篩選列可用時）。 */
+  onFilterValue?: (column: string, value: CellValue, exclude: boolean) => void;
 }
 
 const EMPTY_SELECTION: GridSelection = {
@@ -99,6 +101,7 @@ export function ResultGrid({
   onError,
   sort,
   onSort,
+  onFilterValue,
 }: Props) {
   const { t } = useI18n();
   const scheme = useColorScheme();
@@ -108,7 +111,7 @@ export function ResultGrid({
   const [widths, setWidths] = useState<Record<number, number>>({}); // 使用者拖曳調整的欄寬
   const [autoWidths, setAutoWidths] = useState<number[]>();
   const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
-  const [menu, setMenu] = useState<{ x: number; y: number }>();
+  const [menu, setMenu] = useState<{ x: number; y: number; cell: Item }>();
   const [focused, setFocused] = useState(false);
   const mouse = useRef({ x: 0, y: 0 });
 
@@ -280,7 +283,29 @@ export function ResultGrid({
     focused,
   );
 
+  const menuCell = menu?.cell;
+  const menuValue = menuCell
+    ? meta.cache.get(menuCell[1])?.[menuCell[0]]
+    : undefined;
+  const menuColumn = menuCell ? meta.columns[menuCell[0]]?.name : undefined;
+  const valueItems: MenuItem[] =
+    onFilterValue && menuColumn && menuValue !== undefined && !isBlob(menuValue)
+      ? [
+          {
+            label: t("grid.onlyThisValue"),
+            onClick: () =>
+              onFilterValue(menuColumn, menuValue as CellValue, false),
+          },
+          {
+            label: t("grid.excludeThisValue"),
+            onClick: () =>
+              onFilterValue(menuColumn, menuValue as CellValue, true),
+          },
+          SEPARATOR,
+        ]
+      : [];
   const menuItems: MenuItem[] = [
+    ...valueItems,
     {
       label: t("grid.copy"),
       shortcut: shortcutLabel("grid.copy"),
@@ -355,7 +380,7 @@ export function ResultGrid({
               rows: CompactSelection.empty(),
             });
           }
-          setMenu({ ...mouse.current });
+          setMenu({ ...mouse.current, cell: [col, row] });
         }}
         width="100%"
         height="100%"

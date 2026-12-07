@@ -4,6 +4,7 @@ import { MessagesList } from "./MessagesList";
 import { TextResults } from "./TextResults";
 import { useI18n } from "../i18n";
 import { FilterBar } from "./FilterBar";
+import type { CellValue } from "../grid/format";
 import { useState } from "react";
 import type {
   FilterCond,
@@ -48,12 +49,31 @@ export function ResultsPane({
     tab === "results" &&
     onFilter !== undefined;
   const firstCols = sets[0]?.columns;
-  const [filterCols, setFilterCols] = useState<string[]>(() => firstCols?.map((c) => c.name) ?? []);
+  const [filterCols, setFilterCols] = useState<string[]>(
+    () => firstCols?.map((c) => c.name) ?? [],
+  );
   const [prevCols, setPrevCols] = useState(firstCols);
   if (firstCols !== prevCols) {
     setPrevCols(firstCols);
     if (firstCols?.length) setFilterCols(firstCols.map((c) => c.name));
   }
+  // 儲存格右鍵：只看／排除這個值（同一欄只保留一個條件）
+  const filterValue = (column: string, value: CellValue, exclude: boolean) => {
+    const cond: FilterCond =
+      value === null
+        ? { column, op: exclude ? "notnull" : "null", value: "", value2: "" }
+        : {
+            column,
+            op: exclude ? "ne" : "eq",
+            value:
+              typeof value === "boolean" ? (value ? "1" : "0") : String(value),
+            value2: "",
+          };
+    onFilter?.(
+      [...snap.filter.conds.filter((c) => c.column !== column), cond],
+      snap.filter.sort,
+    );
+  };
   const sortBy = (col: string) => {
     const cur = snap.filter.sort[0];
     let next: FilterSort[] = [{ column: col, desc: false }];
@@ -104,6 +124,11 @@ export function ResultsPane({
                     onSort={
                       showFilter && rs.index === 0 && snap.status !== "running"
                         ? sortBy
+                        : undefined
+                    }
+                    onFilterValue={
+                      showFilter && rs.index === 0 && snap.status !== "running"
+                        ? filterValue
                         : undefined
                     }
                   />

@@ -336,4 +336,3 @@ func fileExt(p string) string {
 	}
 	return ""
 }
-

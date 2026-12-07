@@ -16,6 +16,9 @@ const (
 	FilterGreater  = "gt"       // 大於
 	FilterBetween  = "between"  // 介於
 	FilterIsNull   = "null"     // 是空的（NULL）
+	// 儲存格右鍵「排除這個值」：不等於（NULL 的列保留）、不是空的
+	FilterNotEquals = "ne"
+	FilterNotNull   = "notnull"
 )
 
 // FilterCond 是一欄的篩選條件。值一律以參數傳入，不拼進 SQL。
@@ -78,6 +81,10 @@ func buildFilter(quote func(string) string, conds []FilterCond, sorts []FilterSo
 			parts = append(parts, col+" BETWEEN "+param(c.Value)+" AND "+param(c.Value2))
 		case FilterIsNull:
 			parts = append(parts, col+" IS NULL")
+		case FilterNotEquals:
+			parts = append(parts, "("+col+" <> "+param(c.Value)+" OR "+col+" IS NULL)")
+		case FilterNotNull:
+			parts = append(parts, col+" IS NOT NULL")
 		default:
 			return "", "", nil, driver.NewError(driver.CodeQuery, "不支援這個篩選條件。", "", fmt.Errorf("filter op %q", c.Op))
 		}
