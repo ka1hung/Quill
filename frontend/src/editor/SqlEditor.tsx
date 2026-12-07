@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { EditorView, basicSetup } from "codemirror";
 import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
@@ -7,6 +7,8 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { MSSQL, SQLite, sql } from "@codemirror/lang-sql";
 import { tags } from "@lezer/highlight";
 import { palette, useColorScheme, type ColorScheme } from "../app/theme";
+import { useCommands } from "../keymap/keymap";
+import { extendBox, type BoxState } from "./box";
 
 export interface SqlEditorHandle {
   /** 有選取範圍時回傳選取文字，否則回傳整份內容；baseLine 為起始行（從 1 起算）。 */
@@ -40,6 +42,8 @@ function themeExtension(scheme: ColorScheme) {
         ".cm-content": { caretColor: p.fg },
         ".cm-cursor, .cm-dropCursor": { borderLeftColor: p.fg },
         "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: p.selection },
+        // 與 CodeMirror 內建規則同樣的權重，否則聚焦時的選取（含方塊選取）顏色會被蓋掉
+        "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { backgroundColor: p.selection },
         ".cm-gutters": { backgroundColor: p.surface, color: p.fgMuted, border: "none" },
         ".cm-activeLine": { backgroundColor: "transparent" },
         ".cm-activeLineGutter": { backgroundColor: "transparent", color: p.fg },
@@ -62,6 +66,8 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
   const theme = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   const scheme = useColorScheme();
+  const [focused, setFocused] = useState(false);
+  const box = useRef<BoxState>(undefined);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -81,6 +87,7 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
           theme.current.of(themeExtension(scheme)),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current?.(u.state.doc.toString());
+            if (u.focusChanged) setFocused(u.view.hasFocus);
           }),
         ],
       }),
@@ -103,6 +110,23 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
   useEffect(() => {
     view.current?.dispatch({ effects: theme.current.reconfigure(themeExtension(scheme)) });
   }, [scheme]);
+
+  // 方塊選取（Shift+Alt+方向鍵；Alt+拖曳由 basicSetup 的 rectangularSelection 提供）
+  const moveBox = (dLine: number, dCol: number) => {
+    const v = view.current;
+    if (!v) return;
+    box.current = extendBox(v.state, box.current, dLine, dCol);
+    v.dispatch({ selection: box.current.selection, scrollIntoView: true });
+  };
+  useCommands(
+    {
+      "editor.boxUp": () => moveBox(-1, 0),
+      "editor.boxDown": () => moveBox(1, 0),
+      "editor.boxLeft": () => moveBox(0, -1),
+      "editor.boxRight": () => moveBox(0, 1),
+    },
+    focused,
+  );
 
   useImperativeHandle(ref, () => ({
     getExecutionText() {
@@ -128,5 +152,5 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
     focus: () => view.current?.focus(),
   }));
 
-  return <div ref={host} className="h-full min-h-0 overflow-hidden" />;
+  return <div ref={host} className="h-full min-h-0 overflow-hidden" data-keymap-context="editor" />;
 });

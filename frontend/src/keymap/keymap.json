@@ -11,5 +11,9 @@
   "view.properties": { "win": ["F4"] },
   "edit.setNull": { "win": ["Ctrl+0"], "when": "editgrid" },
   "edit.deleteRow": { "win": ["Delete"], "when": "editgrid" },
+  "editor.boxUp": { "win": ["Shift+Alt+ArrowUp"], "when": "editor" },
+  "editor.boxDown": { "win": ["Shift+Alt+ArrowDown"], "when": "editor" },
+  "editor.boxLeft": { "win": ["Shift+Alt+ArrowLeft"], "when": "editor" },
+  "editor.boxRight": { "win": ["Shift+Alt+ArrowRight"], "when": "editor" },
   "dialog.cancel": { "win": ["Escape"] }
 }
