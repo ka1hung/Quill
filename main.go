@@ -116,6 +116,7 @@ func main() {
 		// 深淺色跟隨系統（macOS 預設即跟隨系統外觀）
 		Windows: application.WindowsWindow{Theme: application.SystemDefault},
 	})
+	fixMacHover(win)
 	// 拖曳檔案進視窗即開（前端根元素標示 data-file-drop-target）
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		appSvc.OpenFiles(e.Context().DroppedFiles())
