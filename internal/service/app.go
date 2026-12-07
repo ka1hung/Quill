@@ -9,6 +9,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/text/encoding/traditionalchinese"
 	"golang.org/x/text/encoding/unicode"
 
@@ -117,6 +118,17 @@ func (a *AppService) ReadTextFile(ctx context.Context, path string) (string, err
 		return "", driver.NewError(driver.CodeFileNotFound, "無法讀取檔案："+path, "請確認檔案存在且有讀取權限。", err)
 	}
 	return DecodeText(b), nil
+}
+
+// RevealFile 在檔案總管／Finder 開啟檔案所在資料夾並選取該檔（頁籤右鍵「開啟包含資料夾」）。
+func (a *AppService) RevealFile(ctx context.Context, path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return driver.NewError(driver.CodeFileNotFound, "找不到檔案："+path, "檔案可能已被移動或刪除。", err)
+	}
+	if err := application.Get().Env.OpenFileManager(path, true); err != nil {
+		return driver.NewError(driver.CodeFileNotFound, "無法開啟資料夾："+filepath.Dir(path), "", err)
+	}
+	return nil
 }
 
 // WriteTextFile 儲存 .sql 指令碼：UTF-8 含 BOM、CRLF 換行（SSMS 可直接開啟，中文不會變亂碼）。

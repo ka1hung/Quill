@@ -58,6 +58,13 @@ export function ReadTextFile(path: string): $CancellablePromise<string> {
 }
 
 /**
+ * RevealFile 在檔案總管／Finder 開啟檔案所在資料夾並選取該檔（頁籤右鍵「開啟包含資料夾」）。
+ */
+export function RevealFile(path: string): $CancellablePromise<void> {
+    return $Call.ByID(2825269975, path);
+}
+
+/**
  * TakePendingFiles 由前端啟動完成後呼叫，取回啟動前收到的檔案；之後的檔案改以事件送達。
  */
 export function TakePendingFiles(): $CancellablePromise<string[] | null> {

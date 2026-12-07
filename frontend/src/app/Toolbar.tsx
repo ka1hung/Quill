@@ -1,11 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { QueryService } from "../../bindings/quill/internal/service";
 import { useI18n } from "../i18n";
-import { runCommand, shortcutLabel, useCommands, type Command } from "../keymap/keymap";
+import {
+  runCommand,
+  shortcutLabel,
+  useCommands,
+  type Command,
+} from "../keymap/keymap";
 import type { QueryModel, QuerySnapshot, ResultOutput } from "../query/model";
 import { toUserError, type UserError } from "./errors";
 
-function Btn({ cmd, label, icon, disabled, pressed, iconOnly }: { cmd: Command; label: string; icon?: string; disabled?: boolean; pressed?: boolean; iconOnly?: boolean }) {
+function Btn({
+  cmd,
+  label,
+  icon,
+  disabled,
+  pressed,
+  iconOnly,
+}: {
+  cmd: Command;
+  label: string;
+  icon?: string;
+  disabled?: boolean;
+  pressed?: boolean;
+  iconOnly?: boolean;
+}) {
   const key = shortcutLabel(cmd);
   return (
     <button
@@ -57,7 +76,10 @@ export function Toolbar({ model, snap, onError }: Props) {
   });
 
   const current = conn?.database ?? "";
-  const options = current && !databases.includes(current) ? [current, ...databases] : databases;
+  const options =
+    current && !databases.includes(current)
+      ? [current, ...databases]
+      : databases;
   const output = snap?.output ?? "grid";
 
   return (
@@ -89,13 +111,54 @@ export function Toolbar({ model, snap, onError }: Props) {
           </option>
         ))}
       </select>
-      <Btn cmd="query.execute" label={t("toolbar.execute")} icon="▶" disabled={running} />
-      <Btn cmd="query.cancel" label={t("term.cancelExecutingQuery")} icon="■" disabled={!running} />
+      <Btn
+        cmd="query.execute"
+        label={t("toolbar.execute")}
+        icon="▶"
+        disabled={running}
+      />
+      <Btn
+        cmd="query.cancel"
+        label={t("term.cancelExecutingQuery")}
+        icon="■"
+        disabled={!running}
+      />
       <div className="mx-1 h-5 w-px bg-border" />
-      <Btn cmd="results.toText" label={t("toolbar.resultsToText")} icon="🗒" pressed={output === "text"} iconOnly />
-      <Btn cmd="results.toGrid" label={t("toolbar.resultsToGrid")} icon="▦" pressed={output === "grid"} iconOnly />
-      <Btn cmd="results.toFile" label={t("toolbar.resultsToFile")} icon="💾" pressed={output === "file"} iconOnly />
-      <Btn cmd="query.clientStats" label={t("cmd.query.clientStats")} icon="⏱" pressed={!!snap?.clientStats} iconOnly />
+      <Btn
+        cmd="results.toText"
+        label={t("toolbar.resultsToText")}
+        icon="🗒"
+        pressed={output === "text"}
+        iconOnly
+      />
+      <Btn
+        cmd="results.toGrid"
+        label={t("toolbar.resultsToGrid")}
+        icon="▦"
+        pressed={output === "grid"}
+        iconOnly
+      />
+      <Btn
+        cmd="results.toFile"
+        label={t("toolbar.resultsToFile")}
+        icon="💾"
+        pressed={output === "file"}
+        iconOnly
+      />
+      <Btn
+        cmd="query.clientStats"
+        label={t("cmd.query.clientStats")}
+        icon="⏱"
+        pressed={!!snap?.clientStats}
+        iconOnly
+      />
+      <div className="flex-1" />
+      <Btn
+        cmd="help.shortcuts"
+        label={t("cmd.help.shortcuts")}
+        icon="⌨"
+        iconOnly
+      />
     </div>
   );
 }

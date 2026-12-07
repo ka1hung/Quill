@@ -40,7 +40,12 @@ import {
   type ObjectExplorerHandle,
 } from "../explorer/ObjectExplorer";
 import { I18nProvider, lookup, useI18n } from "../i18n";
-import { installKeymap, useCommands } from "../keymap/keymap";
+import {
+  installKeymap,
+  runCommand,
+  shortcutLabel,
+  useCommands,
+} from "../keymap/keymap";
 import {
   QueryModel,
   installQueryEvents,
@@ -68,6 +73,8 @@ import { RegisterDialog } from "../registered/RegisterDialog";
 import type { RegisteredServer } from "../../bindings/quill/internal/service/models";
 import { deferDestructive, flushPending } from "./undo";
 import { CommandPalette } from "./CommandPalette";
+import { ShortcutsDialog } from "./ShortcutsDialog";
+import { ContextMenu, SEPARATOR, type MenuItem } from "./ContextMenu";
 import { HistoryDialog } from "./HistoryDialog";
 import type { HistoryEntry } from "../../bindings/quill/internal/store/models";
 import { ConnectDialog } from "./ConnectDialog";
@@ -128,6 +135,13 @@ function Shell() {
   const [showProps, setShowProps] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  // 頁籤右鍵選單（同 SSMS／Visual Studio 的文件索引標籤選單）
+  const [tabMenu, setTabMenu] = useState<{
+    items: MenuItem[];
+    x: number;
+    y: number;
+  }>();
   const [explorerWidth, setExplorerWidth] = useState(280);
   const explorer = useRef<ObjectExplorerHandle>(null);
   const [findValue, setFindValue] = useState<TreeNode>();
@@ -588,14 +602,30 @@ function Shell() {
     else setConnectFor({ model, then: go });
   };
 
-  const closeDetails = () => {
+  const closeDetails = useCallback(() => {
     setShowDetails(false);
     setActiveId((cur) =>
       cur === DETAILS_ID
         ? tabsRef.current[tabsRef.current.length - 1]?.model.id
         : cur,
     );
-  };
+  }, []);
+
+  /**
+   * 「關閉所有文件」／「全部關閉但保留此項」：逐一關閉（每個未儲存的都會詢問），
+   * 按「取消」就停下來，其餘保持開啟（同 Visual Studio 殼層的行為）。
+   */
+  const closeMany = useCallback(
+    async (keep?: string) => {
+      if (keep !== DETAILS_ID) closeDetails();
+      for (const tab of [...tabsRef.current]) {
+        if (tab.model.id === keep) continue;
+        if (!(await closeTab(tab.model.id))) return;
+      }
+      if (keep) setActiveId(keep);
+    },
+    [closeTab, closeDetails],
+  );
 
   const explorerActions: ExplorerActions = {
     newQuery: (n) => void openFromExplorer(n),
@@ -759,6 +789,12 @@ function Shell() {
       const id = activeRef.current?.model.id;
       if (id) void closeTab(id);
     },
+    "tab.closeOthers": () => {
+      const id = activeIdRef.current;
+      if (id) void closeMany(id);
+    },
+    "tab.closeAll": () => void closeMany(),
+    "help.shortcuts": () => setShowShortcuts(true),
     "file.open": () => void openDialog(),
     "server.connect": connectDialog,
     "view.properties": () => {
@@ -832,6 +868,61 @@ function Shell() {
       off();
     };
   }, [openPaths, addTab]);
+
+  /** 頁籤右鍵選單：儲存、關閉、全部關閉但保留此項、關閉所有文件、複製完整路徑、開啟包含資料夾。 */
+  const tabMenuItems = (id: string): MenuItem[] => {
+    const tab = tabs.find((x) => x.model.id === id);
+    const isQuery = !!tab && !tab.edit && !tab.structure;
+    const path = isQuery ? tab.model.getSnapshot().filePath : "";
+    const others = tabs.length + (showDetails ? 1 : 0) > 1;
+    const close = () =>
+      id === DETAILS_ID ? closeDetails() : void closeTab(id);
+    const items: MenuItem[] = [];
+    if (isQuery)
+      items.push(
+        {
+          label: t("tab.save", {
+            name: tabName(tab, t("tab.untitled", { n: tab.model.number })),
+          }),
+          shortcut: shortcutLabel("file.save"),
+          onClick: () => {
+            setActiveId(id);
+            // 等該分頁成為作用中、註冊好它的「儲存」指令後再執行
+            setTimeout(() => runCommand("file.save"), 30);
+          },
+        },
+        SEPARATOR,
+      );
+    items.push(
+      {
+        label: t("tab.close"),
+        shortcut: shortcutLabel("tab.close"),
+        onClick: close,
+      },
+      {
+        label: t("cmd.tab.closeOthers"),
+        disabled: !others,
+        onClick: () => void closeMany(id),
+      },
+      { label: t("cmd.tab.closeAll"), onClick: () => void closeMany() },
+    );
+    if (path)
+      items.push(
+        SEPARATOR,
+        {
+          label: t("tab.copyPath"),
+          onClick: () => void Clipboard.SetText(path),
+        },
+        {
+          label: t("tab.reveal"),
+          onClick: () =>
+            void AppService.RevealFile(path).catch((e) =>
+              setError(toUserError(e)),
+            ),
+        },
+      );
+    return items;
+  };
 
   const shownError = error ?? activeSnap?.error;
   const closeError = () => {
@@ -932,6 +1023,14 @@ function Shell() {
                   if (e.button === 1) closeDetails();
                   else setActiveId(DETAILS_ID);
                 }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setTabMenu({
+                    items: tabMenuItems(DETAILS_ID),
+                    x: e.clientX,
+                    y: e.clientY,
+                  });
+                }}
               >
                 <span className="truncate">
                   {t("term.objectExplorerDetails")}
@@ -952,6 +1051,14 @@ function Shell() {
                 onMouseDown={(e) => {
                   if (e.button === 1) void closeTab(tab.model.id);
                   else setActiveId(tab.model.id);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setTabMenu({
+                    items: tabMenuItems(tab.model.id),
+                    x: e.clientX,
+                    y: e.clientY,
+                  });
                 }}
               >
                 <TabTitle tab={tab} />
@@ -1200,6 +1307,17 @@ function Shell() {
       ) : null}
       {showPalette ? (
         <CommandPalette onClose={() => setShowPalette(false)} />
+      ) : null}
+      {tabMenu ? (
+        <ContextMenu
+          items={tabMenu.items}
+          x={tabMenu.x}
+          y={tabMenu.y}
+          onClose={() => setTabMenu(undefined)}
+        />
+      ) : null}
+      {showShortcuts ? (
+        <ShortcutsDialog onClose={() => setShowShortcuts(false)} />
       ) : null}
       {showHistory ? (
         <HistoryDialog

@@ -353,6 +353,19 @@ export enum FolderKind {
      */
     $zero = "",
 
+    FolderDatabases = "databases",
+    FolderSystemDatabases = "systemDatabases",
+    FolderTables = "tables",
+    FolderViews = "views",
+    FolderProgrammability = "programmability",
+    FolderProcedures = "procedures",
+    FolderFunctions = "functions",
+    FolderColumns = "columns",
+    FolderKeys = "keys",
+    FolderConstraints = "constraints",
+    FolderTriggers = "triggers",
+    FolderIndexes = "indexes",
+
     /**
      * 物件總管的安全性節點。
      *
@@ -384,19 +397,6 @@ export enum FolderKind {
      * 資料庫角色
      */
     FolderDatabaseRoles = "databaseRoles",
-
-    FolderDatabases = "databases",
-    FolderSystemDatabases = "systemDatabases",
-    FolderTables = "tables",
-    FolderViews = "views",
-    FolderProgrammability = "programmability",
-    FolderProcedures = "procedures",
-    FolderFunctions = "functions",
-    FolderColumns = "columns",
-    FolderKeys = "keys",
-    FolderConstraints = "constraints",
-    FolderTriggers = "triggers",
-    FolderIndexes = "indexes",
 };
 
 /**
@@ -610,6 +610,23 @@ export enum ObjectKind {
      */
     $zero = "",
 
+    KindServer = "server",
+    KindDatabase = "database",
+
+    /**
+     * 資料表、檢視、可程式性、資料行、索引鍵……等資料夾
+     */
+    KindFolder = "folder",
+    KindTable = "table",
+    KindView = "view",
+    KindColumn = "column",
+    KindKey = "key",
+    KindConstraint = "constraint",
+    KindTrigger = "trigger",
+    KindIndex = "index",
+    KindProcedure = "procedure",
+    KindFunction = "function",
+
     /**
      * 物件總管的安全性節點。
      *
@@ -631,23 +648,6 @@ export enum ObjectKind {
      * 資料庫角色
      */
     KindRole = "role",
-
-    KindServer = "server",
-    KindDatabase = "database",
-
-    /**
-     * 資料表、檢視、可程式性、資料行、索引鍵……等資料夾
-     */
-    KindFolder = "folder",
-    KindTable = "table",
-    KindView = "view",
-    KindColumn = "column",
-    KindKey = "key",
-    KindConstraint = "constraint",
-    KindTrigger = "trigger",
-    KindIndex = "index",
-    KindProcedure = "procedure",
-    KindFunction = "function",
 };
 
 /**

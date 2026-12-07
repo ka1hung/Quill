@@ -41,7 +41,8 @@ export function normalizeCombo(combo: string): string {
 /** 和弦鍵（SSMS 的 "Ctrl+K, Ctrl+C"）以逗號分隔各段，每段個別正規化。 */
 export function normalizeChord(chord: string): string {
   return chord
-    .split(/,\s*/)
+    // 段與段之間是「逗號＋空白」；"Ctrl+Shift+," 結尾的逗號是按鍵本身
+    .split(/,\s+/)
     .filter(Boolean)
     .map(normalizeCombo)
     .join(", ");
@@ -134,8 +135,19 @@ export function buildLookup(platform: Platform, when?: string, macCtrl = true): 
 /** 顯示在工具提示與選單上的快捷鍵文字（取第一組）。 */
 export function shortcutLabel(cmd: Command, platform: Platform = detectPlatform()): string {
   const entry = (keymapJson as unknown as Record<string, Entry>)[cmd];
-  const first = bindingsFor(entry, platform)[0] ?? "";
-  return platform === "mac" ? first.replaceAll("Cmd", "⌘").replaceAll("Alt", "⌥").replaceAll("Shift", "⇧").replaceAll("Ctrl", "⌃") : first;
+  return formatCombo(bindingsFor(entry, platform)[0] ?? "", platform);
+}
+
+/** 組合鍵的顯示文字：Mac 用 ⌘⌥⇧⌃ 符號。 */
+export function formatCombo(combo: string, platform: Platform = detectPlatform()): string {
+  return platform === "mac" ? combo.replaceAll("Cmd", "⌘").replaceAll("Alt", "⌥").replaceAll("Shift", "⇧").replaceAll("Ctrl", "⌃") : combo;
+}
+
+/** 快速鍵說明頁用：每個有綁定的指令與其所有組合鍵、生效範圍。 */
+export function allShortcuts(platform: Platform = detectPlatform(), macCtrl = macCtrlEnabled()): { cmd: Command; combos: string[]; when?: string }[] {
+  return entries
+    .map(([cmd, entry]) => ({ cmd, combos: bindingsFor(entry, platform, macCtrl), when: entry.when }))
+    .filter((x) => x.combos.length > 0);
 }
 
 type Handler = () => void;
