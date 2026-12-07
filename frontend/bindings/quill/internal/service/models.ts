@@ -372,6 +372,26 @@ export interface QueryDesign {
 }
 
 /**
+ * RegisteredImportResult 是匯入的結果。
+ */
+export interface RegisteredImportResult {
+    /**
+     * 新增的群組數
+     */
+    "groups": number;
+
+    /**
+     * 新增的註冊數
+     */
+    "servers": number;
+
+    /**
+     * 已存在而略過的註冊數
+     */
+    "skipped": number;
+}
+
+/**
  * RegisteredServer 是畫面顯示用的一筆註冊（含連線的伺服器、登入與色彩；不含密碼）。
  */
 export interface RegisteredServer {

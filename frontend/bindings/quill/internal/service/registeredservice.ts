@@ -41,6 +41,21 @@ export function DeleteGroup(name: string): $CancellablePromise<void> {
 }
 
 /**
+ * ExportRegistered 把群組 group（空白＝全部）中的註冊寫到 path。includeUser 為 false 時不寫登入名稱。
+ */
+export function ExportRegistered(group: string, path: string, includeUser: boolean): $CancellablePromise<number> {
+    return $Call.ByID(523454301, group, path, includeUser);
+}
+
+/**
+ * ImportRegistered 從 path 匯入群組與註冊，放到 intoGroup 之下（空白＝依檔案中的群組）。
+ * 已有相同伺服器＋驗證＋登入的連線時沿用（不覆蓋本機的設定與記住的密碼）；同群組已有同名註冊時略過。
+ */
+export function ImportRegistered(path: string, intoGroup: string): $CancellablePromise<$models.RegisteredImportResult> {
+    return $Call.ByID(4093887370, path, intoGroup);
+}
+
+/**
  * Register 新增或更新註冊。名稱空白時以伺服器名稱（或檔名）代替。
  */
 export function Register(r: store$0.Registration): $CancellablePromise<store$0.Registration> {

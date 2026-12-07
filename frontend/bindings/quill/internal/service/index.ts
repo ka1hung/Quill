@@ -44,6 +44,7 @@ export type {
     PackParam,
     PackQuery,
     QueryDesign,
+    RegisteredImportResult,
     RegisteredServer,
     RegisteredTree,
     ResultSetEvent,

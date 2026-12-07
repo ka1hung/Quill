@@ -8,6 +8,7 @@ import { toUserError } from "../app/errors";
 import { useI18n } from "../i18n";
 import { NameDialog } from "./NameDialog";
 import { RegisterDialog } from "./RegisterDialog";
+import { TransferDialog } from "./TransferDialog";
 
 const ROW = 22;
 
@@ -25,6 +26,7 @@ type Dialog =
   | { kind: "newGroup" }
   | { kind: "renameGroup"; name: string }
   | { kind: "register"; group: string; edit?: RegisteredServer }
+  | { kind: "transfer"; mode: "export" | "import"; group: string }
   | undefined;
 
 /** 已註冊的伺服器（Ctrl+Alt+G）：依案場把連線分群組；雙擊連線。 */
@@ -95,6 +97,20 @@ export function RegisteredServers({ onConnect, onClose, onError }: Props) {
   );
   const ungrouped = servers.filter((s) => !s.group);
 
+  // 工作 › 匯出／匯入（同 SSMS 已註冊的伺服器）
+  const tasks = (group: string): MenuItem => ({
+    label: t("term.tasks"),
+    items: [
+      {
+        label: t("registered.export"),
+        onClick: () => setDialog({ kind: "transfer", mode: "export", group }),
+      },
+      {
+        label: t("registered.import"),
+        onClick: () => setDialog({ kind: "transfer", mode: "import", group }),
+      },
+    ],
+  });
   const rootMenu = (): MenuItem[] => [
     {
       label: t("registered.newGroup"),
@@ -104,6 +120,8 @@ export function RegisteredServers({ onConnect, onClose, onError }: Props) {
       label: t("registered.newRegistration"),
       onClick: () => setDialog({ kind: "register", group: "" }),
     },
+    SEPARATOR,
+    tasks(""),
     SEPARATOR,
     { label: t("explorer.refresh"), onClick: reload },
   ];
@@ -116,6 +134,8 @@ export function RegisteredServers({ onConnect, onClose, onError }: Props) {
       label: t("registered.newGroup"),
       onClick: () => setDialog({ kind: "newGroup" }),
     },
+    SEPARATOR,
+    tasks(name),
     SEPARATOR,
     {
       label: t("registered.rename"),
@@ -299,6 +319,18 @@ export function RegisteredServers({ onConnect, onClose, onError }: Props) {
               () => (setDialog(undefined), reload()),
             )
           }
+          onCancel={() => setDialog(undefined)}
+        />
+      ) : null}
+      {dialog?.kind === "transfer" ? (
+        <TransferDialog
+          mode={dialog.mode}
+          group={dialog.group}
+          groups={groups}
+          onDone={() => {
+            setDialog(undefined);
+            reload();
+          }}
           onCancel={() => setDialog(undefined)}
         />
       ) : null}
