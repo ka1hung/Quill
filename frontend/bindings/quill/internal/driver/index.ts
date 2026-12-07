@@ -12,6 +12,8 @@ export {
 } from "./models.js";
 
 export type {
+    CatalogColumn,
+    CatalogObject,
     Column,
     ColumnBrief,
     ColumnInfo,

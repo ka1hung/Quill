@@ -392,3 +392,44 @@ func TypeString(name string, maxLen, prec, scale int) string {
 	}
 	return name
 }
+
+// Catalog 一次讀出資料庫內使用者物件與資料行（IntelliSense）。資料庫名稱以識別碼引用，其餘無外部輸入。
+func (s *Session) Catalog(ctx context.Context, database string) ([]driver.CatalogObject, error) {
+	c := cat(database)
+	q := `SELECT sc.name, o.name, RTRIM(o.type), ISNULL(col.name, ''), ISNULL(t.name, '')
+	FROM ` + c + `objects o
+	JOIN ` + c + `schemas sc ON sc.schema_id = o.schema_id
+	LEFT JOIN ` + c + `columns col ON col.object_id = o.object_id AND o.type IN ('U', 'V', 'IF', 'TF')
+	LEFT JOIN ` + c + `types t ON t.user_type_id = col.user_type_id
+	WHERE o.type IN ('U', 'V', 'P', 'FN', 'IF', 'TF') AND o.is_ms_shipped = 0
+	ORDER BY sc.name, o.name, col.column_id`
+	rows, err := s.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, s.execErr(ctx, err, driver.Statement{StartLine: 1})
+	}
+	defer rows.Close()
+	var out []driver.CatalogObject
+	for rows.Next() {
+		var schema, name, typ, col, colType string
+		if err := rows.Scan(&schema, &name, &typ, &col, &colType); err != nil {
+			return nil, err
+		}
+		if n := len(out); n == 0 || out[n-1].Schema != schema || out[n-1].Name != name {
+			kind := driver.KindFunction
+			switch typ {
+			case "U":
+				kind = driver.KindTable
+			case "V":
+				kind = driver.KindView
+			case "P":
+				kind = driver.KindProcedure
+			}
+			out = append(out, driver.CatalogObject{Schema: schema, Name: name, Kind: kind})
+		}
+		if col != "" {
+			last := &out[len(out)-1]
+			last.Columns = append(last.Columns, driver.CatalogColumn{Name: col, Type: colType})
+		}
+	}
+	return out, rows.Err()
+}

@@ -4,13 +4,14 @@ import { Compartment, EditorSelection, EditorState, type TransactionSpec } from 
 import { keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { MSSQL, SQLite, sql } from "@codemirror/lang-sql";
+import { MSSQL, SQLite, sql, type SQLNamespace } from "@codemirror/lang-sql";
 import { tags } from "@lezer/highlight";
 import { palette, useColorScheme, type ColorScheme } from "../app/theme";
 import { useCommands } from "../keymap/keymap";
 import { extendBox, type BoxState } from "./box";
 import { changeCase, commentLines, selectedObject, uncommentLines } from "./textops";
 import { openSearchPanel } from "@codemirror/search";
+import { startCompletion } from "@codemirror/autocomplete";
 
 export interface SqlEditorHandle {
   /** 有選取範圍時回傳選取文字，否則回傳整份內容；baseLine 為起始行（從 1 起算）。 */
@@ -27,6 +28,13 @@ interface Props {
   dialect: "sqlite" | "mssql";
   initialText?: string;
   onChange?: (text: string) => void;
+  /** IntelliSense 用的資料庫目錄（表名、欄名；別名由 lang-sql 解析）。 */
+  schema?: SQLNamespace;
+  defaultSchema?: string;
+}
+
+function language(dialect: "sqlite" | "mssql", schema?: SQLNamespace, defaultSchema?: string) {
+  return sql({ dialect: dialect === "mssql" ? MSSQL : SQLite, upperCaseKeywords: true, schema, defaultSchema });
 }
 
 function themeExtension(scheme: ColorScheme) {
@@ -63,7 +71,7 @@ const baseTheme = EditorView.theme({
 });
 
 /** SQL 編輯器（CodeMirror 6）。語法高亮依連線的方言（MSSQL／SQLite）。 */
-export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({ dialect, initialText = "", onChange }, ref) {
+export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({ dialect, initialText = "", onChange, schema, defaultSchema }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lang = useRef(new Compartment());
@@ -87,7 +95,7 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
           basicSetup,
           keymap.of([indentWithTab]),
           baseTheme,
-          lang.current.of(sql({ dialect: dialect === "mssql" ? MSSQL : SQLite, upperCaseKeywords: true })),
+          lang.current.of(language(dialect, schema, defaultSchema)),
           theme.current.of(themeExtension(scheme)),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current?.(u.state.doc.toString());
@@ -107,9 +115,9 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
 
   useEffect(() => {
     view.current?.dispatch({
-      effects: lang.current.reconfigure(sql({ dialect: dialect === "mssql" ? MSSQL : SQLite, upperCaseKeywords: true })),
+      effects: lang.current.reconfigure(language(dialect, schema, defaultSchema)),
     });
-  }, [dialect]);
+  }, [dialect, schema, defaultSchema]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: theme.current.reconfigure(themeExtension(scheme)) });
@@ -138,6 +146,7 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
       "editor.uncomment": () => run((s) => uncommentLines(s)),
       "editor.upper": () => run((s) => changeCase(s, true)),
       "editor.lower": () => run((s) => changeCase(s, false)),
+      "editor.listMembers": () => view.current && startCompletion(view.current),
       "editor.find": () => view.current && openSearchPanel(view.current),
       "editor.replace": () => {
         const v = view.current;

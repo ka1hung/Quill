@@ -348,3 +348,42 @@ func (s *Session) foreignKeys(ctx context.Context, t driver.ObjectRef) ([]driver
 	}
 	return out, rows.Err()
 }
+
+// Catalog 一次讀出資料表與檢視的資料行（IntelliSense）。
+func (s *Session) Catalog(ctx context.Context, database string) ([]driver.CatalogObject, error) {
+	if database == "" {
+		database = "main"
+	}
+	q := `SELECT m.name, m.type, ifnull(p.name, ''), ifnull(p.type, '')
+	FROM ` + quoteIdent(database) + `.sqlite_master m
+	LEFT JOIN pragma_table_info(m.name, ?) p
+	WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\_%' ESCAPE '\'
+	ORDER BY m.name, p.cid`
+	rows, err := s.db.QueryContext(ctx, q, database)
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+	defer rows.Close()
+	var out []driver.CatalogObject
+	for rows.Next() {
+		var name, typ, col, colType string
+		if err := rows.Scan(&name, &typ, &col, &colType); err != nil {
+			return nil, wrapErr(err)
+		}
+		if n := len(out); n == 0 || out[n-1].Name != name {
+			kind := driver.KindTable
+			if typ == "view" {
+				kind = driver.KindView
+			}
+			out = append(out, driver.CatalogObject{Name: name, Kind: kind})
+		}
+		if col != "" {
+			last := &out[len(out)-1]
+			last.Columns = append(last.Columns, driver.CatalogColumn{Name: col, Type: colType})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, wrapErr(err)
+	}
+	return out, nil
+}

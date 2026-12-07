@@ -26,6 +26,28 @@ export enum AuthMethod {
 };
 
 /**
+ * CatalogColumn 是 IntelliSense 用的資料行摘要。
+ */
+export interface CatalogColumn {
+    "name": string;
+    "type": string;
+}
+
+/**
+ * CatalogObject 是 IntelliSense 用的物件摘要。
+ */
+export interface CatalogObject {
+    "schema"?: string;
+    "name": string;
+
+    /**
+     * table、view、procedure、function
+     */
+    "kind": ObjectKind;
+    "columns"?: CatalogColumn[] | null;
+}
+
+/**
  * Column 描述結果集的一個欄位。
  */
 export interface Column {

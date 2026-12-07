@@ -28,6 +28,8 @@ type Session interface {
 	OpenTranCount(ctx context.Context) (int, error)
 	// Script 產生物件的指令碼（物件總管右鍵「編寫…的指令碼為」、「選取前 1000 個資料列」等）。
 	Script(ctx context.Context, obj ObjectRef, kind ScriptKind) (string, error)
+	// Catalog 回傳資料庫內使用者物件與資料行，供 IntelliSense 使用（一次查完，前端快取）。
+	Catalog(ctx context.Context, database string) ([]CatalogObject, error)
 	// Parameters 回傳預存程序或函數的參數（「執行預存程序」對話框）。
 	Parameters(ctx context.Context, obj ObjectRef) ([]Parameter, error)
 	// ApplyEdit 在交易中套用「編輯前 200 個資料列」的一筆變更；影響列數 ≠ 1 時回滾並回傳 CodeConflict。
@@ -233,6 +235,20 @@ type ObjectRef struct {
 	// Table 是子物件（資料行、索引、觸發程序…）所屬的資料表或檢視。
 	Table string `json:"table,omitempty"`
 	Name  string `json:"name,omitempty"`
+}
+
+// CatalogObject 是 IntelliSense 用的物件摘要。
+type CatalogObject struct {
+	Schema  string          `json:"schema,omitempty"`
+	Name    string          `json:"name"`
+	Kind    ObjectKind      `json:"kind"` // table、view、procedure、function
+	Columns []CatalogColumn `json:"columns,omitempty"`
+}
+
+// CatalogColumn 是 IntelliSense 用的資料行摘要。
+type CatalogColumn struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 // Object 是物件總管中的一個節點。資料夾節點的顯示文字由前端依 Ref.Folder 翻譯。

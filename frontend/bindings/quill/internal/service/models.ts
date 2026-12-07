@@ -43,6 +43,11 @@ export interface DoneEvent {
      * RowCount 是所有結果集與影響列數的合計（狀態列「資料列數」）。
      */
     "rowCount": number;
+
+    /**
+     * Database 是執行後的目前資料庫（指令碼中的 USE 會改變它；工具列下拉與狀態列跟著更新）。
+     */
+    "database"?: string;
 }
 
 /**

@@ -147,6 +147,19 @@ CREATE TABLE dbo.child (id int PRIMARY KEY, parent_id int REFERENCES dbo.parent(
 	if err != nil || len(dbs) < 2 || dbs[0].Ref.Folder != driver.FolderSystemDatabases {
 		t.Errorf("databases = %+v %v", dbs, err)
 	}
+	catalog, err := s.Catalog(context.Background(), "QuillTest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, o := range catalog {
+		if o.Schema == "dbo" && o.Name == "child" {
+			found = o.Kind == driver.KindTable && len(o.Columns) > 0 && o.Columns[0].Type != ""
+		}
+	}
+	if !found {
+		t.Errorf("catalog = %+v", catalog)
+	}
 }
 
 func TestIntegrationCancel(t *testing.T) {

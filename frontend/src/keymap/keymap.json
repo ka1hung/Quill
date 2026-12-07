@@ -21,6 +21,8 @@
   "editor.boxDown": { "win": ["Shift+Alt+ArrowDown"], "when": "editor" },
   "editor.boxLeft": { "win": ["Shift+Alt+ArrowLeft"], "when": "editor" },
   "editor.boxRight": { "win": ["Shift+Alt+ArrowRight"], "when": "editor" },
+  "editor.listMembers": { "win": ["Ctrl+J", "Ctrl+Space"], "when": "editor" },
+  "editor.refreshIntellisense": { "win": ["Ctrl+Shift+R"] },
   "editor.comment": { "win": ["Ctrl+K, Ctrl+C"], "when": "editor" },
   "editor.uncomment": { "win": ["Ctrl+K, Ctrl+U"], "when": "editor" },
   "editor.upper": { "win": ["Ctrl+Shift+U"], "when": "editor" },

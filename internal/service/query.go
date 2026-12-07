@@ -81,6 +81,8 @@ type DoneEvent struct {
 	HasErrors bool          `json:"hasErrors"`
 	// RowCount 是所有結果集與影響列數的合計（狀態列「資料列數」）。
 	RowCount int64 `json:"rowCount"`
+	// Database 是執行後的目前資料庫（指令碼中的 USE 會改變它；工具列下拉與狀態列跟著更新）。
+	Database string `json:"database,omitempty"`
 }
 
 // TextEvent：「結果到文字」目前可取得的行數。
@@ -404,6 +406,24 @@ func (s *QueryService) FetchText(windowID, runID string, offset, limit int) ([]T
 	return out, nil
 }
 
+// Catalog 回傳查詢視窗指定資料庫（空字串＝目前資料庫）的物件與資料行，供 IntelliSense 使用（Ctrl+Shift+R 重新讀取）。
+func (s *QueryService) Catalog(ctx context.Context, windowID, db string) ([]driver.CatalogObject, error) {
+	w, err := s.window(windowID)
+	if err != nil {
+		return nil, err
+	}
+	if db == "" {
+		w.mu.Lock()
+		db = w.info.Database
+		w.mu.Unlock()
+	}
+	objs, err := w.sess.Catalog(ctx, db)
+	if err != nil {
+		return nil, driver.AsUserError(err)
+	}
+	return objs, nil
+}
+
 // Databases 列出查詢視窗的連線上可用的資料庫（工具列「可用的資料庫」下拉，含系統資料庫），依名稱排序。
 func (s *QueryService) Databases(ctx context.Context, windowID string) ([]string, error) {
 	w, err := s.window(windowID)
@@ -541,13 +561,22 @@ func (s *QueryService) execute(ctx context.Context, w *window, r *run, sqlText s
 	now := time.Now().Format("2006-01-02T15:04:05.0000000-07:00")
 	sink.Message(driver.Message{Kind: driver.MsgInfo, Code: "completionTime", Args: []string{now}, Text: "完成時間: " + now})
 
+	elapsed := time.Since(start)
+	var dbName string
+	if db, err := w.sess.CurrentDatabase(context.WithoutCancel(ctx)); err == nil {
+		dbName = db
+		w.mu.Lock()
+		w.info.Database = db
+		w.mu.Unlock()
+	}
 	s.emit.Emit(EventDone, DoneEvent{
 		WindowID:  w.id,
 		RunID:     r.id,
-		Elapsed:   time.Since(start),
+		Elapsed:   elapsed,
 		Canceled:  canceled,
 		HasErrors: sink.errors > 0,
 		RowCount:  sink.rowCount,
+		Database:  dbName,
 	})
 }
 

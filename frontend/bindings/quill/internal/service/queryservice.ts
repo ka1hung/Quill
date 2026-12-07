@@ -26,6 +26,13 @@ export function Cancel(windowID: string): $CancellablePromise<void> {
 }
 
 /**
+ * Catalog 回傳查詢視窗指定資料庫（空字串＝目前資料庫）的物件與資料行，供 IntelliSense 使用（Ctrl+Shift+R 重新讀取）。
+ */
+export function Catalog(windowID: string, db: string): $CancellablePromise<driver$0.CatalogObject[] | null> {
+    return $Call.ByID(2390744794, windowID, db);
+}
+
+/**
  * Connect 為查詢視窗開啟連線；視窗原有的連線會先關閉。
  */
 export function Connect(windowID: string, cfg: driver$0.ConnConfig): $CancellablePromise<$models.ConnInfo> {

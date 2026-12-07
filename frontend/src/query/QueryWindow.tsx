@@ -1,9 +1,12 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { CatalogObject } from "../../bindings/quill/internal/driver/models";
+import { QueryService } from "../../bindings/quill/internal/service";
+import { buildNamespace, cachedCatalog } from "../editor/catalog";
 import { SqlEditor, type SqlEditorHandle } from "../editor/SqlEditor";
 import { ResultsPane } from "./ResultsPane";
 import type { QueryModel } from "./model";
 import { useCommands } from "../keymap/keymap";
-import { useI18n } from "../i18n";
+import { lookup, useI18n } from "../i18n";
 import { systemQuery } from "./system";
 
 export interface QueryWindowHandle {
@@ -22,11 +25,36 @@ interface Props {
 
 /** 查詢視窗：上方編輯器、下方結果窗格，中間可拖曳調整高度。 */
 export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWindow({ model, active, initialText, onNeedConnect, onError }, ref) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const snap = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const editor = useRef<SqlEditorHandle>(null);
   const container = useRef<HTMLDivElement>(null);
   const [split, setSplit] = useState(0.5); // 編輯器所佔高度比例
+
+  // IntelliSense：依連線與目前資料庫讀取目錄（同資料庫的視窗共用快取）
+  const [catalog, setCatalog] = useState<CatalogObject[]>([]);
+  const conn = snap.conn;
+  const catalogKey = conn ? `${conn.driver}|${conn.server}|${conn.user ?? ""}|${conn.database}` : "";
+  const loadCatalog = useCallback(
+    (refresh: boolean) => {
+      if (!catalogKey) {
+        setCatalog([]);
+        return () => {};
+      }
+      let live = true;
+      const db = catalogKey.split("|").pop() ?? "";
+      cachedCatalog(catalogKey, async () => (await QueryService.Catalog(model.id, db)) ?? [], refresh)
+        .then((c) => live && setCatalog(c))
+        .catch(() => live && setCatalog([])); // 讀不到目錄只是沒有補全，不打斷使用者
+      return () => {
+        live = false;
+      };
+    },
+    [catalogKey, model.id],
+  );
+  useEffect(() => loadCatalog(false), [loadCatalog]);
+  const namespace = useMemo(() => buildNamespace(catalog, (k) => lookup(locale, `explorer.kind.${k}`) ?? k), [catalog, locale]);
+  const defaultSchema = conn?.driver === "mssql" ? "dbo" : undefined;
 
   const execute = () => {
     const e = editor.current;
@@ -70,6 +98,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
       "query.cancel": () => model.cancel(),
       "results.toggle": () => model.toggleResults(),
       "file.save": () => save(false),
+      "editor.refreshIntellisense": () => void loadCatalog(true),
       "query.spHelp": () => {
         const obj = editor.current?.getSelectedObject() ?? "";
         const sys = systemQuery(model.dialect, "help", obj);
@@ -105,7 +134,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
   return (
     <div ref={container} className={`flex h-full min-h-0 flex-col ${active ? "" : "hidden"}`}>
       <div className="min-h-0" style={{ flex: showResults ? `0 0 ${split * 100}%` : "1 1 auto" }}>
-        <SqlEditor ref={editor} dialect={model.dialect} initialText={initialText} onChange={(s) => model.textChanged(s)} />
+        <SqlEditor ref={editor} dialect={model.dialect} initialText={initialText} onChange={(s) => model.textChanged(s)} schema={namespace} defaultSchema={defaultSchema} />
       </div>
       {showResults ? (
         <>

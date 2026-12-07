@@ -111,3 +111,26 @@ func TestDatabases(t *testing.T) {
 		t.Fatalf("use = %+v %v", info, err)
 	}
 }
+
+func TestCatalog(t *testing.T) {
+	s, rec := setup(t)
+	runSQL(t, s, rec, "CREATE TABLE orders(id INTEGER PRIMARY KEY, 客戶 TEXT);\nCREATE VIEW v AS SELECT id FROM orders;", 1)
+	objs, err := s.Catalog(context.Background(), "w1", "")
+	if err != nil || len(objs) != 2 {
+		t.Fatalf("catalog = %+v %v", objs, err)
+	}
+	if objs[0].Name != "orders" || objs[0].Kind != driver.KindTable || len(objs[0].Columns) != 2 || objs[0].Columns[1].Name != "客戶" || objs[0].Columns[1].Type != "TEXT" {
+		t.Fatalf("orders = %+v", objs[0])
+	}
+	if objs[1].Name != "v" || objs[1].Kind != driver.KindView || len(objs[1].Columns) != 1 {
+		t.Fatalf("v = %+v", objs[1])
+	}
+}
+
+func TestDoneReportsDatabase(t *testing.T) {
+	s, rec := setup(t)
+	_, done := runSQL(t, s, rec, "SELECT 1", 1)
+	if done.Database != "main" {
+		t.Fatalf("database = %q", done.Database)
+	}
+}

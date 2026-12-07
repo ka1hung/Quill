@@ -306,7 +306,9 @@ export class QueryModel {
     // 同 SSMS：有結果集時顯示「結果」，否則顯示「訊息」
     const hasResults = this.snap.runOutput === "text" ? this.snap.textLines > 0 : this.snap.resultSets.length > 0;
     const tab: ResultsTab = hasResults ? "results" : "messages";
-    this.set({ status, elapsedNs: ev.elapsed, rowCount: ev.rowCount, tab });
+    // 指令碼中的 USE 會切換目前資料庫（同 SSMS：可用的資料庫下拉跟著變）
+    const conn = ev.database && this.snap.conn && ev.database !== this.snap.conn.database ? { ...this.snap.conn, database: ev.database } : this.snap.conn;
+    this.set({ status, elapsedNs: ev.elapsed, rowCount: ev.rowCount, tab, conn });
   }
 }
 
