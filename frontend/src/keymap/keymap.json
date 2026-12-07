@@ -29,6 +29,8 @@
   "editor.refreshIntellisense": { "win": ["Ctrl+Shift+R"] },
   "editor.comment": { "win": ["Ctrl+K, Ctrl+C"], "when": "editor" },
   "editor.uncomment": { "win": ["Ctrl+K, Ctrl+U"], "when": "editor" },
+  "editor.zoomIn": { "win": ["Ctrl+Shift+."], "when": "editor" },
+  "editor.zoomOut": { "win": ["Ctrl+Shift+,"], "when": "editor" },
   "editor.upper": { "win": ["Ctrl+Shift+U"], "when": "editor" },
   "editor.lower": { "win": ["Ctrl+Shift+L"], "when": "editor" },
   "editor.find": { "win": ["Ctrl+F"], "when": "editor" },

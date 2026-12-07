@@ -526,6 +526,11 @@ function Shell() {
     const uninstall = installKeymap();
     installQueryEvents();
     syncHistorySettings();
+    // Ctrl／Cmd + 滾輪只縮放編輯器字型；其他地方不讓 WebView 整頁縮放
+    const noPageZoom = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    };
+    window.addEventListener("wheel", noPageZoom, { passive: false });
     const off = Events.On(
       "app:open-files",
       (e) => void openPaths(e.data.paths ?? []),
@@ -568,6 +573,7 @@ function Shell() {
     })();
     return () => {
       uninstall();
+      window.removeEventListener("wheel", noPageZoom);
       off();
     };
   }, [openPaths, addTab]);

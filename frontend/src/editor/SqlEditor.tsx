@@ -1,6 +1,17 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { EditorView, basicSetup } from "codemirror";
-import { Compartment, EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
+import {
+  Compartment,
+  EditorSelection,
+  EditorState,
+  type TransactionSpec,
+} from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -8,8 +19,15 @@ import { MSSQL, SQLite, sql, type SQLNamespace } from "@codemirror/lang-sql";
 import { tags } from "@lezer/highlight";
 import { palette, useColorScheme, type ColorScheme } from "../app/theme";
 import { useCommands } from "../keymap/keymap";
+import { useI18n } from "../i18n";
+import { BASE_FONT_PX, nextZoom, wheelZoom } from "./zoom";
 import { extendBox, type BoxState } from "./box";
-import { changeCase, commentLines, selectedObject, uncommentLines } from "./textops";
+import {
+  changeCase,
+  commentLines,
+  selectedObject,
+  uncommentLines,
+} from "./textops";
 import { openSearchPanel } from "@codemirror/search";
 import { startCompletion } from "@codemirror/autocomplete";
 
@@ -37,18 +55,36 @@ interface Props {
   defaultSchema?: string;
 }
 
-function language(dialect: "sqlite" | "mssql", schema?: SQLNamespace, defaultSchema?: string) {
-  return sql({ dialect: dialect === "mssql" ? MSSQL : SQLite, upperCaseKeywords: true, schema, defaultSchema });
+function language(
+  dialect: "sqlite" | "mssql",
+  schema?: SQLNamespace,
+  defaultSchema?: string,
+) {
+  return sql({
+    dialect: dialect === "mssql" ? MSSQL : SQLite,
+    upperCaseKeywords: true,
+    schema,
+    defaultSchema,
+  });
 }
 
 function themeExtension(scheme: ColorScheme) {
   const p = palette(scheme);
   const highlight = HighlightStyle.define([
-    { tag: [tags.keyword, tags.typeName, tags.standard(tags.name)], color: p.keyword },
+    {
+      tag: [tags.keyword, tags.typeName, tags.standard(tags.name)],
+      color: p.keyword,
+    },
     { tag: [tags.string, tags.special(tags.string)], color: p.string },
-    { tag: [tags.comment, tags.lineComment, tags.blockComment], color: p.comment },
+    {
+      tag: [tags.comment, tags.lineComment, tags.blockComment],
+      color: p.comment,
+    },
     { tag: [tags.number, tags.bool, tags.null], color: p.number },
-    { tag: [tags.function(tags.variableName), tags.special(tags.name)], color: p.func },
+    {
+      tag: [tags.function(tags.variableName), tags.special(tags.name)],
+      color: p.func,
+    },
     { tag: [tags.operator, tags.punctuation], color: p.operator },
   ]);
   return [
@@ -57,10 +93,16 @@ function themeExtension(scheme: ColorScheme) {
         "&": { height: "100%", backgroundColor: p.surface, color: p.fg },
         ".cm-content": { caretColor: p.fg },
         ".cm-cursor, .cm-dropCursor": { borderLeftColor: p.fg },
-        "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: p.selection },
+        "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection":
+          { backgroundColor: p.selection },
         // 與 CodeMirror 內建規則同樣的權重，否則聚焦時的選取（含方塊選取）顏色會被蓋掉
-        "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { backgroundColor: p.selection },
-        ".cm-gutters": { backgroundColor: p.surface, color: p.fgMuted, border: "none" },
+        "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground":
+          { backgroundColor: p.selection },
+        ".cm-gutters": {
+          backgroundColor: p.surface,
+          color: p.fgMuted,
+          border: "none",
+        },
         ".cm-activeLine": { backgroundColor: "transparent" },
         ".cm-activeLineGutter": { backgroundColor: "transparent", color: p.fg },
       },
@@ -71,15 +113,30 @@ function themeExtension(scheme: ColorScheme) {
 }
 
 const baseTheme = EditorView.theme({
-  ".cm-scroller": { fontFamily: 'Consolas, "Cascadia Mono", Menlo, "Microsoft JhengHei UI", monospace', fontSize: "13px" },
+  ".cm-scroller": {
+    fontFamily:
+      'Consolas, "Cascadia Mono", Menlo, "Microsoft JhengHei UI", monospace',
+  },
 });
 
+function zoomTheme(zoom: number) {
+  return EditorView.theme({
+    ".cm-scroller": { fontSize: `${(BASE_FONT_PX * zoom) / 100}px` },
+  });
+}
+
 /** SQL 編輯器（CodeMirror 6）。語法高亮依連線的方言（MSSQL／SQLite）。 */
-export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({ dialect, initialText = "", onChange, schema, defaultSchema }, ref) {
+export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor(
+  { dialect, initialText = "", onChange, schema, defaultSchema },
+  ref,
+) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lang = useRef(new Compartment());
   const theme = useRef(new Compartment());
+  const zoomC = useRef(new Compartment());
+  const { t } = useI18n();
+  const [zoom, setZoom] = useState(100);
   const onChangeRef = useRef(onChange);
   const scheme = useColorScheme();
   const [focused, setFocused] = useState(false);
@@ -99,6 +156,7 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
           basicSetup,
           keymap.of([indentWithTab]),
           baseTheme,
+          zoomC.current.of(zoomTheme(100)),
           lang.current.of(language(dialect, schema, defaultSchema)),
           theme.current.of(themeExtension(scheme)),
           EditorView.updateListener.of((u) => {
@@ -119,13 +177,36 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
 
   useEffect(() => {
     view.current?.dispatch({
-      effects: lang.current.reconfigure(language(dialect, schema, defaultSchema)),
+      effects: lang.current.reconfigure(
+        language(dialect, schema, defaultSchema),
+      ),
     });
   }, [dialect, schema, defaultSchema]);
 
   useEffect(() => {
-    view.current?.dispatch({ effects: theme.current.reconfigure(themeExtension(scheme)) });
+    view.current?.dispatch({
+      effects: theme.current.reconfigure(themeExtension(scheme)),
+    });
   }, [scheme]);
+
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: zoomC.current.reconfigure(zoomTheme(zoom)),
+    });
+  }, [zoom]);
+
+  // Ctrl／Cmd + 滾輪縮放字型（需 passive: false 才能阻止頁面捲動）
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.deltaY === 0) return;
+      e.preventDefault();
+      setZoom((z) => wheelZoom(z, e.deltaY));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   // 方塊選取（Shift+Alt+方向鍵；Alt+拖曳由 basicSetup 的 rectangularSelection 提供）
   const run = (op: (s: EditorState) => TransactionSpec) => {
@@ -142,6 +223,8 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
   };
   useCommands(
     {
+      "editor.zoomIn": () => setZoom((z) => nextZoom(z, 1)),
+      "editor.zoomOut": () => setZoom((z) => nextZoom(z, -1)),
       "editor.boxUp": () => moveBox(-1, 0),
       "editor.boxDown": () => moveBox(1, 0),
       "editor.boxLeft": () => moveBox(0, -1),
@@ -157,7 +240,9 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
         if (!v || !openSearchPanel(v)) {
           // 面板已開啟時 openSearchPanel 回傳 false；照樣把焦點移到取代欄
         }
-        v?.dom.querySelector<HTMLInputElement>(".cm-search input[name=replace]")?.focus();
+        v?.dom
+          .querySelector<HTMLInputElement>(".cm-search input[name=replace]")
+          ?.focus();
       },
     },
     focused,
@@ -169,7 +254,10 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
       if (!v) return { text: "", baseLine: 1 };
       const sel = v.state.selection.main;
       if (sel.empty) return { text: v.state.doc.toString(), baseLine: 1 };
-      return { text: v.state.sliceDoc(sel.from, sel.to), baseLine: v.state.doc.lineAt(sel.from).number };
+      return {
+        text: v.state.sliceDoc(sel.from, sel.to),
+        baseLine: v.state.doc.lineAt(sel.from).number,
+      };
     },
     getText: () => view.current?.state.doc.toString() ?? "",
     getCursor: () => view.current?.state.selection.main.head ?? 0,
@@ -179,23 +267,51 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
       const doc = v.state.doc;
       const a = doc.line(Math.min(Math.max(from, 1), doc.lines)).from;
       const b = doc.line(Math.min(Math.max(to, 1), doc.lines)).to;
-      v.dispatch({ selection: EditorSelection.single(a, b), scrollIntoView: true });
+      v.dispatch({
+        selection: EditorSelection.single(a, b),
+        scrollIntoView: true,
+      });
     },
-    getSelectedObject: () => (view.current ? selectedObject(view.current.state) : ""),
+    getSelectedObject: () =>
+      view.current ? selectedObject(view.current.state) : "",
     setText(text: string) {
       const v = view.current;
       if (!v) return;
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } });
+      v.dispatch({
+        changes: { from: 0, to: v.state.doc.length, insert: text },
+      });
     },
     gotoLine(line: number) {
       const v = view.current;
       if (!v) return;
-      const l = v.state.doc.line(Math.min(Math.max(1, line), v.state.doc.lines));
-      v.dispatch({ selection: EditorSelection.range(l.from, l.to), scrollIntoView: true });
+      const l = v.state.doc.line(
+        Math.min(Math.max(1, line), v.state.doc.lines),
+      );
+      v.dispatch({
+        selection: EditorSelection.range(l.from, l.to),
+        scrollIntoView: true,
+      });
       v.focus();
     },
     focus: () => view.current?.focus(),
   }));
 
-  return <div ref={host} className="h-full min-h-0 overflow-hidden" data-keymap-context="editor" />;
+  return (
+    <div className="relative h-full min-h-0">
+      <div
+        ref={host}
+        className="h-full min-h-0 overflow-hidden"
+        data-keymap-context="editor"
+      />
+      {zoom !== 100 && (
+        <button
+          className="absolute bottom-1 left-1 border border-border bg-chrome px-1.5 text-[11px] text-fg-muted hover:text-fg"
+          title={t("editor.zoomReset")}
+          onClick={() => setZoom(100)}
+        >
+          {zoom}%
+        </button>
+      )}
+    </div>
+  );
 });
