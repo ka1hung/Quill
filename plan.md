@@ -119,8 +119,8 @@ type ResultSink interface {
 - [x] 多結果集：同一個「結果」分頁內上下排列
 - [x] 訊息分頁：PRINT、「(N 個資料列受到影響)」、每句耗時、錯誤＋行號（雙擊跳行）
 - [x] 型別：uniqueidentifier 轉標準 GUID 字串、datetime2 含毫秒、varchar 中文依定序解碼
-- [ ] 「連接到伺服器」對話框（照 SSMS）：伺服器類型（Database Engine／SQLite 檔案）、伺服器名稱、驗證、登入、密碼、記住密碼；「選項 >>」：連接到資料庫、加密、信任伺服器憑證、逾時、使用自訂色彩
-- [ ] 測試連線的白話診斷：連不到主機、SQL Browser 沒開、TLS 失敗、未開 SQL 驗證
+- [x] 「連接到伺服器」對話框（照 SSMS）：伺服器類型（Database Engine／SQLite 檔案）、伺服器名稱、驗證、登入、密碼、記住密碼；「選項 >>」：連接到資料庫、加密、信任伺服器憑證、逾時、使用自訂色彩
+- [x] 測試連線的白話診斷：連不到主機、SQL Browser 沒開、TLS 失敗、未開 SQL 驗證
 - [x] 密碼存 go-keyring；連線清單存本機 SQLite（不含密碼）
 - [x] 整合測試：`//go:build integration`，用 Docker `mcr.microsoft.com/mssql/server`
 

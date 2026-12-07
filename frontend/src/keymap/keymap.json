@@ -4,5 +4,7 @@
   "query.cancel": { "win": ["Alt+Pause"], "mac": ["Cmd+.", "Alt+Pause"] },
   "query.new": { "win": ["Ctrl+N"] },
   "file.open": { "win": ["Ctrl+O"] },
-  "results.toggle": { "win": ["Ctrl+R"] }
+  "results.toggle": { "win": ["Ctrl+R"] },
+  "server.connect": { "win": [] },
+  "dialog.cancel": { "win": ["Escape"] }
 }

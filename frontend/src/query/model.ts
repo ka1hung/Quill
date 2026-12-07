@@ -77,6 +77,16 @@ export class QueryModel {
     }
   }
 
+  /** 沿用另一個查詢視窗的連線與目前資料庫（新增查詢）。 */
+  async duplicateFrom(src: QueryModel): Promise<void> {
+    try {
+      const conn = await QueryService.Duplicate(src.id, this.id);
+      this.set({ conn, error: undefined });
+    } catch (e) {
+      this.set({ error: toUserError(e) });
+    }
+  }
+
   setConn(conn: ConnInfo): void {
     this.set({ conn });
   }

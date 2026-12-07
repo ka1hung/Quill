@@ -102,12 +102,27 @@ export function shortcutLabel(cmd: Command, platform: Platform = detectPlatform(
 type Handler = () => void;
 const handlers = new Map<Command, Handler[]>();
 
+/** 開著的對話框數量。有對話框時只處理 dialog.* 指令，其他快捷鍵不會作用到背後的視窗。 */
+let modalDepth = 0;
+
+/** 元件掛載期間標示為對話框（模式化）。 */
+export function useModal(active = true): void {
+  useEffect(() => {
+    if (!active) return;
+    modalDepth++;
+    return () => {
+      modalDepth--;
+    };
+  }, [active]);
+}
+
 /** 由頂層呼叫一次：在擷取階段攔截快捷鍵（先於 CodeMirror 等元件）。 */
 export function installKeymap(platform: Platform = detectPlatform()): () => void {
   const lookup = buildLookup(platform);
   const onKey = (e: KeyboardEvent) => {
     const cmd = lookup.get(comboFromEvent(e));
     if (!cmd) return;
+    if (modalDepth > 0 && !cmd.startsWith("dialog.")) return;
     const stack = handlers.get(cmd);
     const handler = stack?.[stack.length - 1];
     if (!handler) return;

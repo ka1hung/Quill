@@ -1,11 +1,14 @@
 import { useState } from "react";
 import type { UserError } from "./errors";
 import { lookup, useI18n } from "../i18n";
+import { useCommands, useModal } from "../keymap/keymap";
 
 /** 白話錯誤對話框：一句說明＋建議，原始錯誤放在可展開的「詳細資料」。 */
 export function ErrorDialog({ error, onClose }: { error: UserError; onClose: () => void }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
+  useModal();
+  useCommands({ "dialog.cancel": onClose });
   // 有對應 i18n 的錯誤代碼且訊息是通用說明時使用翻譯
   const message = locale === "zh-TW" ? error.message : (lookup(locale, `error.${error.code}`) ?? error.message);
   return (

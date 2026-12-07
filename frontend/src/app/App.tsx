@@ -8,6 +8,7 @@ import { QueryWindow } from "../query/QueryWindow";
 import { Toolbar } from "./Toolbar";
 import { StatusBar } from "./StatusBar";
 import { ErrorDialog } from "./ErrorDialog";
+import { ConnectDialog } from "./ConnectDialog";
 import { toUserError, type UserError } from "./errors";
 
 interface Tab {
@@ -39,6 +40,8 @@ function Shell() {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeId, setActiveId] = useState<string>();
   const [error, setError] = useState<UserError>();
+  // 「連接到伺服器」對話框：連線給哪個查詢視窗、連上後要做什麼
+  const [connectFor, setConnectFor] = useState<{ model: QueryModel; then?: () => void }>();
   const active = tabs.find((x) => x.model.id === activeId);
   const activeSnap = useSyncExternalStore(
     useCallback((fn: () => void) => active?.model.subscribe(fn) ?? (() => {}), [active]),
@@ -70,14 +73,25 @@ function Shell() {
     });
   }, []);
 
-  /** 新增查詢：與目前視窗連到同一個資料庫（同 SSMS）。 */
+  /** 新增查詢：與目前視窗連到同一個資料庫（同 SSMS）；目前沒有連線時開啟「連接到伺服器」。 */
   const newQuery = useCallback(async () => {
+    const src = activeRef.current?.model;
     const model = new QueryModel();
     addTab({ model });
-    const conn = activeRef.current?.model.getSnapshot().conn;
-    if (conn?.driver === "sqlite") {
-      await model.openFile(conn.server, conn.readOnly).catch(() => {});
+    if (src?.getSnapshot().conn) await model.duplicateFrom(src);
+    else setConnectFor({ model });
+  }, [addTab]);
+
+  /** 連接到伺服器：目前查詢視窗已連線時開新查詢視窗，否則連到目前視窗。 */
+  const connectDialog = useCallback(() => {
+    const cur = activeRef.current?.model;
+    if (cur && !cur.getSnapshot().conn) {
+      setConnectFor({ model: cur });
+      return;
     }
+    const model = new QueryModel();
+    addTab({ model });
+    setConnectFor({ model });
   }, [addTab]);
 
   /** 開啟檔案：SQLite 檔開新查詢視窗並連線；.sql 載入新查詢視窗。 */
@@ -94,10 +108,10 @@ function Shell() {
             await model.openFile(path);
           } else {
             const text = await AppService.ReadTextFile(path);
+            const src = activeRef.current?.model;
             const model = new QueryModel();
             addTab({ model, initialText: text, fileName: baseName(path) });
-            const conn = activeRef.current?.model.getSnapshot().conn;
-            if (conn?.driver === "sqlite") await model.openFile(conn.server, conn.readOnly).catch(() => {});
+            if (src?.getSnapshot().conn) await model.duplicateFrom(src);
           }
         } catch (e) {
           setError(toUserError(e));
@@ -126,7 +140,7 @@ function Shell() {
     }
   }, [openPaths, t]);
 
-  useCommands({ "query.new": () => void newQuery(), "file.open": () => void openDialog() });
+  useCommands({ "query.new": () => void newQuery(), "file.open": () => void openDialog(), "server.connect": connectDialog });
 
   // 啟動：安裝快捷鍵與事件、處理啟動前收到的檔案（檔案關聯、拖曳）
   useEffect(() => {
@@ -135,7 +149,12 @@ function Shell() {
     const off = Events.On("app:open-files", (e) => void openPaths(e.data.paths ?? []));
     void AppService.TakePendingFiles().then((paths) => {
       if (paths?.length) void openPaths(paths);
-      else if (tabsRef.current.length === 0) addTab({ model: new QueryModel() });
+      else if (tabsRef.current.length === 0) {
+        // 啟動時沒有要開的檔案：同 SSMS 先顯示「連接到伺服器」
+        const model = new QueryModel();
+        addTab({ model });
+        setConnectFor({ model });
+      }
     });
     return () => {
       uninstall();
@@ -151,7 +170,7 @@ function Shell() {
 
   return (
     <div className="flex h-full flex-col bg-surface text-fg" data-file-drop-target>
-      <Toolbar connected={!!activeSnap?.conn} running={activeSnap?.status === "running"} />
+      <Toolbar running={activeSnap?.status === "running"} />
       <div className="flex h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
         {tabs.map((tab) => (
           <div
@@ -171,11 +190,28 @@ function Shell() {
       </div>
       <div className="relative min-h-0 flex-1">
         {tabs.map((tab) => (
-          <QueryWindow key={tab.model.id} model={tab.model} active={tab.model.id === activeId} initialText={tab.initialText} />
+          <QueryWindow
+            key={tab.model.id}
+            model={tab.model}
+            active={tab.model.id === activeId}
+            initialText={tab.initialText}
+            onNeedConnect={(then) => setConnectFor({ model: tab.model, then })}
+          />
         ))}
         {tabs.length === 0 ? <div className="p-6 text-fg-muted">{t("empty.title")}</div> : null}
       </div>
       <StatusBar snap={activeSnap} />
+      {connectFor ? (
+        <ConnectDialog
+          windowId={connectFor.model.id}
+          onConnected={(conn) => {
+            connectFor.model.setConn(conn);
+            setConnectFor(undefined);
+            connectFor.then?.();
+          }}
+          onCancel={() => setConnectFor(undefined)}
+        />
+      ) : null}
       {shownError ? <ErrorDialog error={shownError} onClose={closeError} /> : null}
     </div>
   );

@@ -13,10 +13,12 @@ interface Props {
   model: QueryModel;
   active: boolean;
   initialText?: string;
+  /** 尚未連線時按執行：開啟「連接到伺服器」，連線後再執行（同 SSMS）。 */
+  onNeedConnect?: (then: () => void) => void;
 }
 
 /** 查詢視窗：上方編輯器、下方結果窗格，中間可拖曳調整高度。 */
-export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWindow({ model, active, initialText }, ref) {
+export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWindow({ model, active, initialText, onNeedConnect }, ref) {
   const snap = useSyncExternalStore(model.subscribe, model.getSnapshot);
   const editor = useRef<SqlEditorHandle>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -24,9 +26,13 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
 
   const execute = () => {
     const e = editor.current;
-    if (!e || !snap.conn) return;
+    if (!e) return;
     const { text, baseLine } = e.getExecutionText();
     if (!text.trim()) return;
+    if (!model.getSnapshot().conn) {
+      onNeedConnect?.(() => void model.execute(text, baseLine));
+      return;
+    }
     void model.execute(text, baseLine);
   };
 
