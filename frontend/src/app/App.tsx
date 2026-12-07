@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Clipboard, Dialogs, Events } from "@wailsio/runtime";
-import type { Parameter, ScriptKind } from "../../bindings/quill/internal/driver/models";
+import type {
+  Parameter,
+  ScriptKind,
+} from "../../bindings/quill/internal/driver/models";
 import { ScriptKind as SK } from "../../bindings/quill/internal/driver/models";
 import type { ExplorerActions } from "../explorer/menu";
 import type { TreeNode } from "../explorer/tree";
@@ -9,17 +18,33 @@ import { EditWindow } from "../edit/EditWindow";
 import { PropertiesPanel } from "../properties/PropertiesPanel";
 import { setProperties } from "../properties/store";
 import { ObjectKind } from "../../bindings/quill/internal/driver/models";
-import { AppService, ConnectionService, ExplorerService, HistoryService, QueryService } from "../../bindings/quill/internal/service";
-import { ObjectExplorer, type ObjectExplorerHandle } from "../explorer/ObjectExplorer";
+import {
+  AppService,
+  ConnectionService,
+  ExplorerService,
+  HistoryService,
+  QueryService,
+} from "../../bindings/quill/internal/service";
+import {
+  ObjectExplorer,
+  type ObjectExplorerHandle,
+} from "../explorer/ObjectExplorer";
 import { I18nProvider, lookup, useI18n } from "../i18n";
 import { installKeymap, useCommands } from "../keymap/keymap";
-import { QueryModel, installQueryEvents, registerModel, unregisterModel } from "../query/model";
+import {
+  QueryModel,
+  installQueryEvents,
+  registerModel,
+  unregisterModel,
+} from "../query/model";
 import { QueryWindow } from "../query/QueryWindow";
 import { Toolbar } from "./Toolbar";
 import { StatusBar } from "./StatusBar";
 import { ErrorDialog } from "./ErrorDialog";
 import { syncHistorySettings } from "./settings";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { UndoToast } from "./UndoToast";
+import { deferDestructive, flushPending } from "./undo";
 import { CommandPalette } from "./CommandPalette";
 import { HistoryDialog } from "./HistoryDialog";
 import type { HistoryEntry } from "../../bindings/quill/internal/store/models";
@@ -50,7 +75,9 @@ function TabTitle({ tab }: { tab: Tab }) {
   const snap = useSyncExternalStore(tab.model.subscribe, tab.model.getSnapshot);
   const name = tabName(tab, t("tab.untitled", { n: tab.model.number }));
   const conn = snap.conn;
-  const where = conn ? `${conn.driver === "sqlite" ? baseName(conn.server) : conn.server}.${conn.database}` : t("tab.notConnected");
+  const where = conn
+    ? `${conn.driver === "sqlite" ? baseName(conn.server) : conn.server}.${conn.database}`
+    : t("tab.notConnected");
   return (
     <span className="truncate">
       {name} - {where}
@@ -72,11 +99,20 @@ function Shell() {
   const [showHistory, setShowHistory] = useState(false);
   const [explorerWidth, setExplorerWidth] = useState(280);
   const explorer = useRef<ObjectExplorerHandle>(null);
-  const [execProc, setExecProc] = useState<{ node: TreeNode; params: Parameter[] }>();
-  const [connectFor, setConnectFor] = useState<{ model: QueryModel; then?: () => void }>();
+  const [execProc, setExecProc] = useState<{
+    node: TreeNode;
+    params: Parameter[];
+  }>();
+  const [connectFor, setConnectFor] = useState<{
+    model: QueryModel;
+    then?: () => void;
+  }>();
   const active = tabs.find((x) => x.model.id === activeId);
   const activeSnap = useSyncExternalStore(
-    useCallback((fn: () => void) => active?.model.subscribe(fn) ?? (() => {}), [active]),
+    useCallback(
+      (fn: () => void) => active?.model.subscribe(fn) ?? (() => {}),
+      [active],
+    ),
     () => active?.model.getSnapshot(),
   );
   const tabsRef = useRef(tabs);
@@ -94,8 +130,16 @@ function Shell() {
   }, []);
 
   /** 是／否／取消 詢問（Promise 版，供關閉分頁與結束程式依序詢問）。 */
-  const [prompt, setPrompt] = useState<{ message: string; detail?: string; resolve: (r: Answer) => void }>();
-  const ask = useCallback((message: string, detail?: string) => new Promise<Answer>((resolve) => setPrompt({ message, detail, resolve })), []);
+  const [prompt, setPrompt] = useState<{
+    message: string;
+    detail?: string;
+    resolve: (r: Answer) => void;
+  }>();
+  const ask = useCallback(
+    (message: string, detail?: string) =>
+      new Promise<Answer>((resolve) => setPrompt({ message, detail, resolve })),
+    [],
+  );
 
   /** 有未認可的交易時詢問是否認可（是＝認可、否＝回復，同 SSMS）。回傳 false 表示使用者取消。 */
   const settleTransactions = useCallback(
@@ -103,7 +147,10 @@ function Shell() {
       const snap = tab.model.getSnapshot();
       if (tab.edit || !snap.conn || !snap.tranCount) return true;
       setActiveId(tab.model.id);
-      const r = await ask(t("tran.confirmClose", { n: snap.tranCount }), tabName(tab, t("tab.untitled", { n: tab.model.number })));
+      const r = await ask(
+        t("tran.confirmClose", { n: snap.tranCount }),
+        tabName(tab, t("tab.untitled", { n: tab.model.number })),
+      );
       if (r === "cancel") return false;
       try {
         await QueryService.EndTransactions(tab.model.id, r === "yes");
@@ -116,18 +163,48 @@ function Shell() {
     [ask, t],
   );
 
-  const closeNow = useCallback((tab: Tab) => {
-    const id = tab.model.id;
-    tab.model.cancel();
-    tab.model.discardDraft();
-    tab.model.dispose();
-    unregisterModel(tab.model);
-    setTabs((prev) => {
-      const next = prev.filter((x) => x.model.id !== id);
-      setActiveId((cur) => (cur === id ? next[next.length - 1]?.model.id : cur));
-      return next;
-    });
-  }, []);
+  /**
+   * 關閉分頁：畫面立即移除，連線與自動保存的內容 5 秒後才釋放；期間按「復原」放回原位
+   * （連線、結果與編輯器內容都保留）。
+   */
+  const closeNow = useCallback(
+    (tab: Tab) => {
+      const id = tab.model.id;
+      tab.model.cancel();
+      const text = tab.model.textSource?.();
+      const index = tabsRef.current.findIndex((x) => x.model.id === id);
+      setTabs((prev) => {
+        const next = prev.filter((x) => x.model.id !== id);
+        setActiveId((cur) =>
+          cur === id ? next[next.length - 1]?.model.id : cur,
+        );
+        return next;
+      });
+      deferDestructive(
+        t("undo.tabClosed", {
+          name: tabName(tab, t("tab.untitled", { n: tab.model.number })),
+        }),
+        () => {
+          tab.model.discardDraft();
+          tab.model.dispose();
+          unregisterModel(tab.model);
+        },
+        () => {
+          const restored: Tab = {
+            ...tab,
+            initialText: text ?? tab.initialText,
+          };
+          setTabs((prev) => {
+            const next = [...prev];
+            next.splice(Math.min(Math.max(index, 0), next.length), 0, restored);
+            return next;
+          });
+          setActiveId(id);
+        },
+      );
+    },
+    [t],
+  );
 
   /**
    * 關閉分頁：先處理未認可的交易，再問「要儲存對下列項目的變更嗎？」（是／否／取消，同 SSMS）。
@@ -141,11 +218,21 @@ function Shell() {
         if (!(await settleTransactions(tab))) return false;
         if (!tab.edit && tab.model.getSnapshot().dirty) {
           setActiveId(id);
-          const r = await ask(t("file.saveChanges"), tabName(tab, t("tab.untitled", { n: tab.model.number })));
+          const r = await ask(
+            t("file.saveChanges"),
+            tabName(tab, t("tab.untitled", { n: tab.model.number })),
+          );
           if (r === "cancel") return false;
           if (r === "yes") {
             try {
-              if (!(await tab.model.save(t("file.saveTitle"), t("tab.untitled", { n: tab.model.number }), t("file.filterSQL")))) return false;
+              if (
+                !(await tab.model.save(
+                  t("file.saveTitle"),
+                  t("tab.untitled", { n: tab.model.number }),
+                  t("file.filterSQL"),
+                ))
+              )
+                return false;
             } catch (e) {
               setError(toUserError(e));
               return false;
@@ -159,7 +246,6 @@ function Shell() {
     [ask, closeNow, settleTransactions, t],
   );
 
-
   // 關閉主視窗：逐一處理有未認可交易的查詢視窗，全部確認後才結束（內容已自動保存，下次開啟還原）
   useEffect(
     () =>
@@ -168,6 +254,8 @@ function Shell() {
           for (const tab of [...tabsRef.current]) {
             if (!(await settleTransactions(tab))) return;
           }
+          // 等待復原中的操作（關閉的分頁、刪除的連線、清除歷史）立即完成，再結束
+          await flushPending();
           void AppService.ConfirmQuit();
         })();
       }),
@@ -180,7 +268,14 @@ function Shell() {
       const model = new QueryModel();
       addTab({ model, initialText: h.sql });
       const exec = () => void model.execute(h.sql, 1);
-      ConnectionService.Reconnect(model.id, h.driver, h.server, h.user, h.database, false)
+      ConnectionService.Reconnect(
+        model.id,
+        h.driver,
+        h.server,
+        h.user,
+        h.database,
+        false,
+      )
         .then((conn) => {
           model.setConn(conn);
           if (run) exec();
@@ -195,13 +290,21 @@ function Shell() {
   const newQuery = useCallback(async () => {
     const src = activeRef.current?.model;
     // 焦點在物件總管時，新增查詢連到選取的伺服器與資料庫（同 SSMS）
-    const inExplorer = document.activeElement?.closest('[data-keymap-context="explorer"]');
+    const inExplorer = document.activeElement?.closest(
+      '[data-keymap-context="explorer"]',
+    );
     const sel = inExplorer ? explorer.current?.selection() : undefined;
     const model = new QueryModel();
     addTab({ model });
     if (sel) {
       try {
-        model.setConn(await ExplorerService.OpenQuery(sel.serverId, model.id, sel.database ?? ""));
+        model.setConn(
+          await ExplorerService.OpenQuery(
+            sel.serverId,
+            model.id,
+            sel.database ?? "",
+          ),
+        );
       } catch (e) {
         setError(toUserError(e));
       }
@@ -223,12 +326,22 @@ function Shell() {
 
   /** 開新查詢視窗連到物件總管的伺服器與資料庫，可帶入文字並立即執行。 */
   const openFromExplorer = useCallback(
-    async (n: TreeNode, text = "", run?: { args?: ExecArgs; filter?: boolean }) => {
+    async (
+      n: TreeNode,
+      text = "",
+      run?: { args?: ExecArgs; filter?: boolean },
+    ) => {
       const model = new QueryModel();
       if (run?.filter) model.setFilterSource(n.ref, text);
       addTab({ model, initialText: text });
       try {
-        model.setConn(await ExplorerService.OpenQuery(n.serverId, model.id, n.ref.database ?? ""));
+        model.setConn(
+          await ExplorerService.OpenQuery(
+            n.serverId,
+            model.id,
+            n.ref.database ?? "",
+          ),
+        );
         if (run) await model.execute(text, 1, run.args);
       } catch (e) {
         setError(toUserError(e));
@@ -250,24 +363,56 @@ function Shell() {
     setShowProps(true);
     const base = [
       { name: t("properties.name"), value: n.ref.name ?? n.label },
-      { name: t("properties.type"), value: n.ref.kind ? (lookup(locale, `explorer.kind.${n.ref.kind}`) ?? n.ref.kind) : "" },
-      ...(n.ref.schema ? [{ name: t("properties.schema"), value: n.ref.schema }] : []),
-      ...(n.ref.database ? [{ name: t("properties.database"), value: n.ref.database }] : []),
-      ...(n.server ? [{ name: t("properties.server"), value: n.server.server }, { name: t("properties.user"), value: n.server.user ?? "" }] : []),
+      {
+        name: t("properties.type"),
+        value: n.ref.kind
+          ? (lookup(locale, `explorer.kind.${n.ref.kind}`) ?? n.ref.kind)
+          : "",
+      },
+      ...(n.ref.schema
+        ? [{ name: t("properties.schema"), value: n.ref.schema }]
+        : []),
+      ...(n.ref.database
+        ? [{ name: t("properties.database"), value: n.ref.database }]
+        : []),
+      ...(n.server
+        ? [
+            { name: t("properties.server"), value: n.server.server },
+            { name: t("properties.user"), value: n.server.user ?? "" },
+          ]
+        : []),
     ];
     setProperties({ title: n.label, items: base });
-    if (n.ref.kind === ObjectKind.KindTable || n.ref.kind === ObjectKind.KindView) {
+    if (
+      n.ref.kind === ObjectKind.KindTable ||
+      n.ref.kind === ObjectKind.KindView
+    ) {
       void ExplorerService.Describe(n.serverId, n.ref).then((info) => {
         if (!info) return;
         setProperties({
           title: n.label,
           items: [
             ...base,
-            { name: t("properties.columns"), value: String(info.columns?.length ?? 0) },
-            { name: t("properties.primaryKey"), value: (info.primaryKey ?? []).join(", ") },
-            { name: t("properties.indexes"), value: (info.indexes ?? []).map((i) => i.name).join(", ") },
-            { name: t("properties.foreignKeys"), value: (info.foreignKeys ?? []).map((f) => f.name).join(", ") },
-            { name: t("properties.triggers"), value: (info.triggers ?? []).join(", ") },
+            {
+              name: t("properties.columns"),
+              value: String(info.columns?.length ?? 0),
+            },
+            {
+              name: t("properties.primaryKey"),
+              value: (info.primaryKey ?? []).join(", "),
+            },
+            {
+              name: t("properties.indexes"),
+              value: (info.indexes ?? []).map((i) => i.name).join(", "),
+            },
+            {
+              name: t("properties.foreignKeys"),
+              value: (info.foreignKeys ?? []).map((f) => f.name).join(", "),
+            },
+            {
+              name: t("properties.triggers"),
+              value: (info.triggers ?? []).join(", "),
+            },
           ],
         });
       });
@@ -278,7 +423,11 @@ function Shell() {
     newQuery: (n) => void openFromExplorer(n),
     script: (n, kind: ScriptKind, target) => {
       void ExplorerService.Script(n.serverId, n.ref, kind)
-        .then((text) => (target === "clipboard" ? Clipboard.SetText(text) : openFromExplorer(n, text)))
+        .then((text) =>
+          target === "clipboard"
+            ? Clipboard.SetText(text)
+            : openFromExplorer(n, text),
+        )
         .catch((e) => setError(toUserError(e)));
     },
     selectTop: (n) => {
@@ -304,7 +453,8 @@ function Shell() {
           const kind = await AppService.FileKind(path);
           if (kind === "sqlite") {
             const cur = activeRef.current;
-            const reuse = cur && !cur.model.getSnapshot().conn ? cur.model : undefined;
+            const reuse =
+              cur && !cur.model.getSnapshot().conn ? cur.model : undefined;
             const model = reuse ?? new QueryModel();
             if (!reuse) addTab({ model });
             await model.openFile(path);
@@ -331,7 +481,10 @@ function Shell() {
         CanChooseFiles: true,
         AllowsMultipleSelection: true,
         Filters: [
-          { DisplayName: t("file.filterSQLite"), Pattern: "*.db;*.sqlite;*.sqlite3;*.db3" },
+          {
+            DisplayName: t("file.filterSQLite"),
+            Pattern: "*.db;*.sqlite;*.sqlite3;*.db3",
+          },
           { DisplayName: t("file.filterSQL"), Pattern: "*.sql" },
           { DisplayName: t("file.filterAll"), Pattern: "*.*" },
         ],
@@ -343,15 +496,22 @@ function Shell() {
     }
   }, [openPaths, t]);
 
-  useCommands({ "query.new": () => void newQuery(),
+  useCommands({
+    "query.new": () => void newQuery(),
     "palette.open": () => setShowPalette(true),
     "view.history": () => setShowHistory(true),
     "tab.close": () => {
       const id = activeRef.current?.model.id;
       if (id) void closeTab(id);
-    }, "file.open": () => void openDialog(), "server.connect": connectDialog,
+    },
+    "file.open": () => void openDialog(),
+    "server.connect": connectDialog,
     "view.properties": () => {
-      const sel = document.activeElement?.closest('[data-keymap-context="explorer"]') ? explorer.current?.selection() : undefined;
+      const sel = document.activeElement?.closest(
+        '[data-keymap-context="explorer"]',
+      )
+        ? explorer.current?.selection()
+        : undefined;
       if (sel) showProperties(sel.node);
       else setShowProps(true);
     },
@@ -366,7 +526,10 @@ function Shell() {
     const uninstall = installKeymap();
     installQueryEvents();
     syncHistorySettings();
-    const off = Events.On("app:open-files", (e) => void openPaths(e.data.paths ?? []));
+    const off = Events.On(
+      "app:open-files",
+      (e) => void openPaths(e.data.paths ?? []),
+    );
     void (async () => {
       // 還原上次未關閉的查詢視窗（自動保存），再處理啟動前收到的檔案
       const drafts = (await HistoryService.Drafts().catch(() => null)) ?? [];
@@ -375,13 +538,22 @@ function Shell() {
         model.draftKey = d.key;
         if (d.filePath) {
           // 已存檔：未修改的以內容為基準；有修改的以磁碟上的檔案為基準（標題顯示 *）
-          const onDisk = d.dirty ? await AppService.ReadTextFile(d.filePath).catch(() => "") : d.text;
+          const onDisk = d.dirty
+            ? await AppService.ReadTextFile(d.filePath).catch(() => "")
+            : d.text;
           model.loadedFile(d.filePath, onDisk);
         } else model.baseline("");
         addTab({ model, initialText: d.text });
         model.textChanged(d.text);
         if (d.driver)
-          void ConnectionService.Reconnect(model.id, d.driver, d.server, d.user, d.database, d.readOnly)
+          void ConnectionService.Reconnect(
+            model.id,
+            d.driver,
+            d.server,
+            d.user,
+            d.database,
+            d.readOnly,
+          )
             .then((conn) => model.setConn(conn))
             .catch(() => undefined); // 連不上（沒記住密碼等）就保持未連線，使用者按執行時再連
       }
@@ -407,13 +579,20 @@ function Shell() {
   };
 
   return (
-    <div className="flex h-full flex-col bg-surface text-fg" data-file-drop-target>
+    <div
+      className="flex h-full flex-col bg-surface text-fg"
+      data-file-drop-target
+    >
       <Toolbar model={active?.model} snap={activeSnap} onError={setError} />
       <div className="flex min-h-0 flex-1">
         {showExplorer ? (
           <>
             <div className="shrink-0" style={{ width: explorerWidth }}>
-              <ObjectExplorer ref={explorer} onError={setError} actions={explorerActions} />
+              <ObjectExplorer
+                ref={explorer}
+                onError={setError}
+                actions={explorerActions}
+              />
             </div>
             <div
               className="w-1 shrink-0 cursor-col-resize bg-border hover:bg-accent"
@@ -421,7 +600,10 @@ function Shell() {
                 (e.target as HTMLElement).setPointerCapture(e.pointerId);
                 const startX = e.clientX;
                 const startW = explorerWidth;
-                const move = (ev: PointerEvent) => setExplorerWidth(Math.min(800, Math.max(160, startW + ev.clientX - startX)));
+                const move = (ev: PointerEvent) =>
+                  setExplorerWidth(
+                    Math.min(800, Math.max(160, startW + ev.clientX - startX)),
+                  );
                 const up = () => {
                   window.removeEventListener("pointermove", move);
                   window.removeEventListener("pointerup", up);
@@ -433,40 +615,57 @@ function Shell() {
           </>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
-          {tabs.map((tab) => (
-            <div
-              key={tab.model.id}
-              className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${tab.model.id === activeId ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
-              onMouseDown={(e) => {
-                if (e.button === 1) void closeTab(tab.model.id);
-                else setActiveId(tab.model.id);
-              }}
-            >
-              <TabTitle tab={tab} />
-              <button className="opacity-50 hover:opacity-100" title={t("tab.close")} onClick={(e) => (e.stopPropagation(), void closeTab(tab.model.id))}>
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
-        <div className="relative min-h-0 flex-1">
-          {tabs.map((tab) =>
-            tab.edit ? (
-              <EditWindow key={tab.model.id} model={tab.model} node={tab.edit} active={tab.model.id === activeId} onError={setError} />
-            ) : (
-              <QueryWindow
+          <div className="flex h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
+            {tabs.map((tab) => (
+              <div
                 key={tab.model.id}
-                model={tab.model}
-                active={tab.model.id === activeId}
-                initialText={tab.initialText}
-                onNeedConnect={(then) => setConnectFor({ model: tab.model, then })}
-                onError={(e) => setError(toUserError(e))}
-              />
-            ),
-          )}
-          {tabs.length === 0 ? <div className="p-6 text-fg-muted">{t("empty.title")}</div> : null}
-        </div>
+                className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${tab.model.id === activeId ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
+                onMouseDown={(e) => {
+                  if (e.button === 1) void closeTab(tab.model.id);
+                  else setActiveId(tab.model.id);
+                }}
+              >
+                <TabTitle tab={tab} />
+                <button
+                  className="opacity-50 hover:opacity-100"
+                  title={t("tab.close")}
+                  onClick={(e) => (
+                    e.stopPropagation(),
+                    void closeTab(tab.model.id)
+                  )}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="relative min-h-0 flex-1">
+            {tabs.map((tab) =>
+              tab.edit ? (
+                <EditWindow
+                  key={tab.model.id}
+                  model={tab.model}
+                  node={tab.edit}
+                  active={tab.model.id === activeId}
+                  onError={setError}
+                />
+              ) : (
+                <QueryWindow
+                  key={tab.model.id}
+                  model={tab.model}
+                  active={tab.model.id === activeId}
+                  initialText={tab.initialText}
+                  onNeedConnect={(then) =>
+                    setConnectFor({ model: tab.model, then })
+                  }
+                  onError={(e) => setError(toUserError(e))}
+                />
+              ),
+            )}
+            {tabs.length === 0 ? (
+              <div className="p-6 text-fg-muted">{t("empty.title")}</div>
+            ) : null}
+          </div>
         </div>
         {showProps ? (
           <div className="w-72 shrink-0 border-l border-border">
@@ -474,6 +673,7 @@ function Shell() {
           </div>
         ) : null}
       </div>
+      <UndoToast />
       <StatusBar snap={activeSnap} />
       {execProc ? (
         <ExecProcDialog
@@ -483,7 +683,11 @@ function Shell() {
           onOk={(args) => {
             const node = execProc.node;
             setExecProc(undefined);
-            void ExplorerService.Script(node.serverId, node.ref, SK.ScriptExecute)
+            void ExplorerService.Script(
+              node.serverId,
+              node.ref,
+              SK.ScriptExecute,
+            )
               .then((text) => openFromExplorer(node, text, { args }))
               .catch((e) => setError(toUserError(e)));
           }}
@@ -500,8 +704,16 @@ function Shell() {
           onCancel={() => setConnectFor(undefined)}
         />
       ) : null}
-      {showPalette ? <CommandPalette onClose={() => setShowPalette(false)} /> : null}
-      {showHistory ? <HistoryDialog onClose={() => setShowHistory(false)} onOpen={openHistory} onError={setError} /> : null}
+      {showPalette ? (
+        <CommandPalette onClose={() => setShowPalette(false)} />
+      ) : null}
+      {showHistory ? (
+        <HistoryDialog
+          onClose={() => setShowHistory(false)}
+          onOpen={openHistory}
+          onError={setError}
+        />
+      ) : null}
       {prompt ? (
         <ConfirmDialog
           message={prompt.message}
@@ -511,7 +723,9 @@ function Shell() {
           onCancel={() => (setPrompt(undefined), prompt.resolve("cancel"))}
         />
       ) : null}
-      {shownError ? <ErrorDialog error={shownError} onClose={closeError} /> : null}
+      {shownError ? (
+        <ErrorDialog error={shownError} onClose={closeError} />
+      ) : null}
     </div>
   );
 }

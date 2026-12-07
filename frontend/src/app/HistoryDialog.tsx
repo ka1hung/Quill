@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import { useCommands, useModal } from "../keymap/keymap";
 import { formatElapsed } from "../grid/format";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { deferDestructive } from "./undo";
 import { getSetting, setHistorySkipPassword } from "./settings";
 import { toUserError, type UserError } from "./errors";
 
@@ -214,9 +215,17 @@ export function HistoryDialog({
           message={t("history.confirmClear")}
           onYes={() => {
             setConfirmClear(false);
-            HistoryService.ClearHistory()
-              .then(() => setItems([]))
-              .catch((e: unknown) => onError(toUserError(e)));
+            // 清除歷史：5 秒內可復原（實際清除延後執行）
+            const before = items;
+            setItems([]);
+            deferDestructive(
+              t("undo.historyCleared"),
+              () =>
+                HistoryService.ClearHistory().catch((e: unknown) =>
+                  onError(toUserError(e)),
+                ),
+              () => setItems(before),
+            );
           }}
           onNo={() => setConfirmClear(false)}
         />
