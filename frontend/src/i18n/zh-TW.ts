@@ -112,6 +112,7 @@ const zhTW = {
   "cmd.view.details": "物件總管詳細資料",
   "cmd.query.clientStats": "包括用戶端統計資料",
   "cmd.query.options": "查詢選項...",
+  "cmd.window.split": "分割視窗（再執行一次移除分割）",
   "options.title": "查詢選項",
   "options.execTimeout": "執行逾時（秒，0 表示不限）",
   "options.busyTimeout": "鎖定等候逾時（毫秒，-1 表示無限等待）",

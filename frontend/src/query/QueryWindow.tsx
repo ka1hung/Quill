@@ -101,6 +101,8 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
     const [templateParams, setTemplateParams] = useState<TemplateParam[]>();
     /** 查詢選項對話框。 */
     const [showOptions, setShowOptions] = useState(false);
+    /** 分割視窗（視窗 › 分割）。 */
+    const [splitView, setSplitView] = useState(false);
     const guarded = async (text: string, baseLine: number) => {
       const run = () =>
         void model.execute(text, baseLine, undefined, t("toolbar.saveResults"));
@@ -213,6 +215,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
           if (sys) runSystem(sys.text, sys.args);
         },
         "file.saveAs": () => save(true),
+        "window.split": () => setSplitView((v) => !v),
         "query.options": () => {
           if (!model.getSnapshot().conn)
             onNeedConnect?.(() => setShowOptions(true));
@@ -259,6 +262,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
             onChange={(s) => model.textChanged(s)}
             schema={namespace}
             defaultSchema={defaultSchema}
+            split={splitView}
           />
         </div>
         {showResults ? (

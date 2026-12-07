@@ -111,6 +111,7 @@ const en: Messages = {
   "cmd.view.details": "Object Explorer Details",
   "cmd.query.clientStats": "Include Client Statistics",
   "cmd.query.options": "Query Options...",
+  "cmd.window.split": "Split Window (run again to remove split)",
   "options.title": "Query Options",
   "options.execTimeout": "Execution time-out (seconds, 0 = unlimited)",
   "options.busyTimeout": "Lock wait time-out (ms, -1 = wait forever)",
