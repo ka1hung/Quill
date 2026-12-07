@@ -9,7 +9,6 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/text/encoding/traditionalchinese"
 	"golang.org/x/text/encoding/unicode"
 
@@ -36,6 +35,8 @@ type AppService struct {
 	emit Emitter
 	// QuitFunc 真正結束程式（main 中設定；不是前端可呼叫的方法）。
 	QuitFunc func() `json:"-"`
+	// RevealFunc 在檔案總管／Finder 顯示檔案（main 中設定，service 不直接相依 Wails 視窗層）。
+	RevealFunc func(path string) error `json:"-"`
 
 	mu      sync.Mutex
 	ready   bool     // 前端已呼叫 TakePendingFiles
@@ -125,7 +126,10 @@ func (a *AppService) RevealFile(ctx context.Context, path string) error {
 	if _, err := os.Stat(path); err != nil {
 		return driver.NewError(driver.CodeFileNotFound, "找不到檔案："+path, "檔案可能已被移動或刪除。", err)
 	}
-	if err := application.Get().Env.OpenFileManager(path, true); err != nil {
+	if a.RevealFunc == nil {
+		return driver.NewError(driver.CodeFileNotFound, "無法開啟資料夾："+filepath.Dir(path), "", nil)
+	}
+	if err := a.RevealFunc(path); err != nil {
 		return driver.NewError(driver.CodeFileNotFound, "無法開啟資料夾："+filepath.Dir(path), "", err)
 	}
 	return nil
