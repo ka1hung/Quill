@@ -54,3 +54,35 @@ export function nodeIcon(n: TreeNode): string {
   if (n.ref.kind === ObjectKind.KindColumn && n.obj?.column?.pk) return "🔑";
   return ICONS[n.ref.kind ?? ""] ?? "";
 }
+
+/** 以方括號引用識別項（SSMS 寫法；SQLite 也接受）。 */
+export function bracket(name: string): string {
+  return `[${name.replace(/]/g, "]]")}]`;
+}
+
+/**
+ * 拖進查詢視窗時帶入的文字（同 SSMS）：
+ * 資料表／檢視／程序／函數 → `[dbo].[名稱]`；資料行 → `[欄位]`；
+ * 「資料行」資料夾 → 整串欄位 `[a], [b], [c]`（children 為已載入的資料行）；資料庫 → `[名稱]`。
+ */
+export function dragText(n: TreeNode, children?: TreeNode[]): string | undefined {
+  const r = n.ref;
+  switch (r.kind) {
+    case ObjectKind.KindTable:
+    case ObjectKind.KindView:
+    case ObjectKind.KindProcedure:
+    case ObjectKind.KindFunction:
+      return r.schema ? `${bracket(r.schema)}.${bracket(r.name ?? n.label)}` : bracket(r.name ?? n.label);
+    case ObjectKind.KindColumn:
+    case ObjectKind.KindDatabase:
+    case ObjectKind.KindIndex:
+    case ObjectKind.KindTrigger:
+    case ObjectKind.KindKey:
+    case ObjectKind.KindConstraint:
+      return bracket(r.name ?? n.label);
+    case ObjectKind.KindFolder:
+      if (r.folder === "columns" && children?.length) return children.map((c) => bracket(c.ref.name ?? c.label)).join(", ");
+      return undefined;
+  }
+  return n.label;
+}

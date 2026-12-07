@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectKind, FolderKind } from "../../bindings/quill/internal/driver/models";
 import { translate, type TFunction } from "../i18n";
-import { nodeLabel, type TreeNode } from "./tree";
+import { dragText, nodeLabel, type TreeNode } from "./tree";
 
 const t: TFunction = (k, p) => translate("zh-TW", k, p);
 const node = (n: Partial<TreeNode>): TreeNode => ({ key: "k", serverId: "s", ref: {}, label: "", hasChildren: false, depth: 0, ...n });
@@ -18,5 +18,18 @@ describe("nodeLabel", () => {
       obj: { ref: {}, label: "Id", hasChildren: false, column: { type: "int", nullable: false, pk: true } },
     });
     expect(nodeLabel(col, t)).toBe("Id (PK, int, 非 Null)");
+  });
+});
+
+describe("dragText", () => {
+  const n = (ref: TreeNode["ref"]) => node({ ref, label: ref.name ?? "" });
+  it("資料表帶入 [schema].[名稱]", () => {
+    expect(dragText(n({ kind: ObjectKind.KindTable, schema: "dbo", name: "客戶" }))).toBe("[dbo].[客戶]");
+    expect(dragText(n({ kind: ObjectKind.KindTable, name: "a]b" }))).toBe("[a]]b]");
+  });
+  it("資料行資料夾帶入整串欄位", () => {
+    const cols = [n({ kind: ObjectKind.KindColumn, name: "Id" }), n({ kind: ObjectKind.KindColumn, name: "Name" })];
+    expect(dragText(n({ kind: ObjectKind.KindFolder, folder: FolderKind.FolderColumns }), cols)).toBe("[Id], [Name]");
+    expect(dragText(n({ kind: ObjectKind.KindFolder, folder: FolderKind.FolderTables }))).toBeUndefined();
   });
 });

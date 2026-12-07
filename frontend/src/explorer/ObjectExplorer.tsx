@@ -2,11 +2,11 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { Events } from "@wailsio/runtime";
 import { ExplorerService } from "../../bindings/quill/internal/service";
 import type { ServerNode } from "../../bindings/quill/internal/service";
-import { ObjectKind, type $Object as DbObject, type ObjectRef } from "../../bindings/quill/internal/driver/models";
+import { FolderKind, ObjectKind, type $Object as DbObject, type ObjectRef } from "../../bindings/quill/internal/driver/models";
 import { useI18n } from "../i18n";
 import { useCommands } from "../keymap/keymap";
 import { toUserError, type UserError } from "../app/errors";
-import { nodeLabel, nodeIcon, type TreeNode } from "./tree";
+import { dragText, nodeLabel, nodeIcon, type TreeNode } from "./tree";
 import { ContextMenu } from "../app/ContextMenu";
 import { buildMenu, type ExplorerActions } from "./menu";
 
@@ -268,8 +268,19 @@ export const ObjectExplorer = forwardRef<ObjectExplorerHandle, { onError: (e: Us
                 aria-selected={isSel}
                 className={`absolute left-0 flex w-full cursor-default items-center whitespace-nowrap pr-2 ${isSel ? "bg-selection" : "hover:bg-surface-alt"}`}
                 style={{ top: (first + i) * ROW_HEIGHT, height: ROW_HEIGHT, paddingLeft: 4 + n.depth * 16 }}
-                onMouseDown={() => setSelected(n.key)}
+                onMouseDown={() => {
+                  setSelected(n.key);
+                  // 「資料行」資料夾拖曳時要帶入整串欄位：先載入，拖曳開始時才拿得到
+                  if (n.ref.folder === FolderKind.FolderColumns && !loaded.get(n.key)) void load(n);
+                }}
                 onDoubleClick={() => toggle(n)}
+                draggable={dragText(n, loaded.get(n.key)?.children) !== undefined || n.ref.folder === FolderKind.FolderColumns}
+                onDragStart={(e) => {
+                  const text = dragText(n, loaded.get(n.key)?.children);
+                  if (text === undefined) return e.preventDefault();
+                  e.dataTransfer.setData("text/plain", text);
+                  e.dataTransfer.effectAllowed = "copy";
+                }}
                 data-key={n.key}
                 onContextMenu={(e) => {
                   e.preventDefault();
