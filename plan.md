@@ -149,7 +149,7 @@ type ResultSink interface {
 
 ## 階段 4：防呆、篩選與匯出 → v1.0
 
-- [ ] 唯讀連線：SQLite `mode=ro`；MSSQL 在 Go 端擋下非 SELECT 語句（不能只靠前端）
+- [x] 唯讀連線：SQLite `mode=ro`；MSSQL 在 Go 端擋下非 SELECT 語句（不能只靠前端）
 - [ ] UPDATE／DELETE 無 WHERE 時確認，並顯示預估影響列數
 - [ ] 未認可的交易：關閉查詢視窗或程式時若 `@@TRANCOUNT > 0`，詢問是否認可；狀態列顯示開著的交易數
 - [ ] 方格右鍵：複製、連同標頭一起複製（Ctrl+Shift+C）、全選、另存結果、複製為 › INSERT／JSON／Markdown

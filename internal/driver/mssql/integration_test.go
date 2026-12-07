@@ -10,6 +10,7 @@ package mssql
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -250,5 +251,21 @@ CREATE OR ALTER PROCEDURE dbo.p_add @a int, @b int, @sum int OUTPUT AS BEGIN SET
 	chk := run(t, s, "SELECT name, n FROM QuillTest.dbo.e WHERE id = 1")
 	if chk.rows[0][0][0] != "丙" || chk.rows[0][0][1] != int64(9) {
 		t.Errorf("row = %v", chk.rows[0][0])
+	}
+}
+
+func TestIntegrationReadOnlyBlocksWrites(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.ReadOnly = true
+	s := open(t, cfg)
+	if got := run(t, s, "SELECT 1 AS a; EXEC sp_who"); len(got.rows) != 2 {
+		t.Fatalf("reads should pass: %+v", got.rows)
+	}
+	for _, q := range []string{"CREATE TABLE #t(a int)", "SELECT 1 AS a INTO #x", "EXEC ('SELECT 1')", "SELECT 1; DELETE FROM sys.objects WHERE 1 = 0"} {
+		err := s.Execute(context.Background(), driver.Statement{Text: q, StartLine: 3}, &sink{})
+		var ue *driver.Error
+		if !errors.As(err, &ue) || ue.Code != driver.CodeReadOnly || ue.Line != 3 {
+			t.Errorf("%q: want read-only error, got %v", q, err)
+		}
 	}
 }

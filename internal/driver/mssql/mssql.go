@@ -92,6 +92,15 @@ func (s *Session) Close() error {
 // Execute 執行一個 GO 批次。PRINT、影響列數、錯誤依伺服器送達的順序回報給 sink；
 // 伺服器錯誤以訊息回報後繼續處理（同 SSMS），只有連線中斷或取消時回傳錯誤。
 func (s *Session) Execute(ctx context.Context, st driver.Statement, sink driver.ResultSink) error {
+	// 唯讀連線：在送到伺服器之前擋下寫入語句（不只靠前端停用按鈕，也不只靠 ApplicationIntent）
+	if s.readOnly {
+		if kw := splitter.WriteKeyword(st.Text, splitter.MSSQL); kw != "" {
+			e := *driver.ErrReadOnly
+			e.Err = fmt.Errorf("唯讀連線擋下 %s 語句", kw)
+			e.Line = st.StartLine
+			return &e
+		}
+	}
 	retmsg := &sqlexp.ReturnMessage{}
 	start := time.Now()
 	last := start

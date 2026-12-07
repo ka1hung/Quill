@@ -113,7 +113,9 @@ func ConnString(cfg driver.ConnConfig) (string, error) {
 		app = DefaultAppName
 	}
 	q.Set("app name", app)
-	if cfg.ReadOnly {
+	// ApplicationIntent=ReadOnly 只影響 AlwaysOn 的唯讀路由，且驅動程式要求一定要指定資料庫；
+	// 真正的唯讀保護在 Execute 中擋下寫入語句。
+	if cfg.ReadOnly && cfg.Database != "" {
 		q.Set("ApplicationIntent", "ReadOnly")
 	}
 	u.RawQuery = q.Encode()
