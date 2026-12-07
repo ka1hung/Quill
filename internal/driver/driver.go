@@ -334,6 +334,8 @@ type CatalogColumn struct {
 	Type string `json:"type"`
 	// Text 表示可用 LIKE 搜尋的文字欄位（「找這個值在哪裡」）。
 	Text bool `json:"text,omitempty"`
+	// Description 是欄位說明（MSSQL MS_Description），IntelliSense 顯示。
+	Description string `json:"description,omitempty"`
 }
 
 // Object 是物件總管中的一個節點。資料夾節點的顯示文字由前端依 Ref.Folder 翻譯。
@@ -357,6 +359,8 @@ type ColumnBrief struct {
 	Nullable bool   `json:"nullable"`
 	PK       bool   `json:"pk,omitempty"`
 	FK       bool   `json:"fk,omitempty"`
+	// Description 是欄位說明（MSSQL MS_Description）。
+	Description string `json:"description,omitempty"`
 }
 
 // TableInfo 描述資料表或檢視的結構，供編輯前 200 列、指令碼產生與 IntelliSense 使用。

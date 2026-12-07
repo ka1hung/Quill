@@ -36,6 +36,11 @@ export interface CatalogColumn {
      * Text 表示可用 LIKE 搜尋的文字欄位（「找這個值在哪裡」）。
      */
     "text"?: boolean;
+
+    /**
+     * Description 是欄位說明（MSSQL MS_Description），IntelliSense 顯示。
+     */
+    "description"?: string;
 }
 
 /**
@@ -76,6 +81,11 @@ export interface ColumnBrief {
     "nullable": boolean;
     "pk"?: boolean;
     "fk"?: boolean;
+
+    /**
+     * Description 是欄位說明（MSSQL MS_Description）。
+     */
+    "description"?: string;
 }
 
 /**

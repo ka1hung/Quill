@@ -126,7 +126,7 @@ func (s *Session) listFolder(ctx context.Context, p driver.ObjectRef) ([]driver.
 			out[i] = driver.Object{
 				Ref:    driver.ObjectRef{Kind: driver.KindColumn, Database: p.Database, Schema: p.Schema, Table: p.Table, Name: c.Name},
 				Label:  c.Name,
-				Column: &driver.ColumnBrief{Type: c.Type, Nullable: c.Nullable, PK: pk[c.Name], FK: fk[c.Name]},
+				Column: &driver.ColumnBrief{Type: c.Type, Nullable: c.Nullable, PK: pk[c.Name], FK: fk[c.Name], Description: c.Description},
 			}
 		}
 		return out, nil
@@ -397,11 +397,12 @@ func TypeString(name string, maxLen, prec, scale int) string {
 // Catalog 一次讀出資料庫內使用者物件與資料行（IntelliSense）。資料庫名稱以識別碼引用，其餘無外部輸入。
 func (s *Session) Catalog(ctx context.Context, database string) ([]driver.CatalogObject, error) {
 	c := cat(database)
-	q := `SELECT sc.name, o.name, RTRIM(o.type), ISNULL(col.name, ''), ISNULL(t.name, '')
+	q := `SELECT sc.name, o.name, RTRIM(o.type), ISNULL(col.name, ''), ISNULL(t.name, ''), ISNULL(CAST(ep.value AS nvarchar(4000)), N'')
 	FROM ` + c + `objects o
 	JOIN ` + c + `schemas sc ON sc.schema_id = o.schema_id
 	LEFT JOIN ` + c + `columns col ON col.object_id = o.object_id AND o.type IN ('U', 'V', 'IF', 'TF')
 	LEFT JOIN ` + c + `types t ON t.user_type_id = col.user_type_id
+	LEFT JOIN ` + c + `extended_properties ep ON ep.class = 1 AND ep.major_id = col.object_id AND ep.minor_id = col.column_id AND ep.name = N'MS_Description'
 	WHERE o.type IN ('U', 'V', 'P', 'FN', 'IF', 'TF') AND o.is_ms_shipped = 0
 	ORDER BY sc.name, o.name, col.column_id`
 	rows, err := s.db.QueryContext(ctx, q)
@@ -411,8 +412,8 @@ func (s *Session) Catalog(ctx context.Context, database string) ([]driver.Catalo
 	defer rows.Close()
 	var out []driver.CatalogObject
 	for rows.Next() {
-		var schema, name, typ, col, colType string
-		if err := rows.Scan(&schema, &name, &typ, &col, &colType); err != nil {
+		var schema, name, typ, col, colType, desc string
+		if err := rows.Scan(&schema, &name, &typ, &col, &colType, &desc); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].Schema != schema || out[n-1].Name != name {
@@ -429,7 +430,7 @@ func (s *Session) Catalog(ctx context.Context, database string) ([]driver.Catalo
 		}
 		if col != "" {
 			last := &out[len(out)-1]
-			last.Columns = append(last.Columns, driver.CatalogColumn{Name: col, Type: colType, Text: isText(colType)})
+			last.Columns = append(last.Columns, driver.CatalogColumn{Name: col, Type: colType, Text: isText(colType), Description: desc})
 		}
 	}
 	return out, rows.Err()

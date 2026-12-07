@@ -122,6 +122,7 @@ IF OBJECT_ID('dbo.child') IS NOT NULL DROP TABLE dbo.child
 IF OBJECT_ID('dbo.parent') IS NOT NULL DROP TABLE dbo.parent
 CREATE TABLE dbo.parent (id int IDENTITY PRIMARY KEY, name nvarchar(50) NOT NULL DEFAULT N'x')
 CREATE TABLE dbo.child (id int PRIMARY KEY, parent_id int REFERENCES dbo.parent(id), amount decimal(18,2))
+EXEC sp_addextendedproperty N'MS_Description', N'金額', N'SCHEMA', N'dbo', N'TABLE', N'child', N'COLUMN', N'amount'
 `)
 	if db, err := s.CurrentDatabase(context.Background()); err != nil || db != "QuillTest" {
 		t.Fatalf("current db = %q %v", db, err)
@@ -130,8 +131,8 @@ CREATE TABLE dbo.child (id int PRIMARY KEY, parent_id int REFERENCES dbo.parent(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(info.Columns) != 3 || info.Columns[2].Type != "decimal(18,2)" || len(info.PrimaryKey) != 1 || len(info.ForeignKeys) != 1 ||
-		info.ForeignKeys[0].RefTable.Name != "parent" {
+	if len(info.Columns) != 3 || info.Columns[2].Type != "decimal(18,2)" || info.Columns[2].Description != "金額" ||
+		len(info.PrimaryKey) != 1 || len(info.ForeignKeys) != 1 || info.ForeignKeys[0].RefTable.Name != "parent" {
 		t.Errorf("describe = %+v", info)
 	}
 	tables, err := s.ListObjects(context.Background(), driver.ObjectRef{Kind: driver.KindFolder, Folder: driver.FolderTables, Database: "QuillTest"})
@@ -145,6 +146,10 @@ CREATE TABLE dbo.child (id int PRIMARY KEY, parent_id int REFERENCES dbo.parent(
 	if all := strings.Join(labels, ","); !strings.Contains(all, "dbo.child") || !strings.Contains(all, "dbo.parent") {
 		t.Errorf("tables = %v", labels)
 	}
+	cols, err := s.ListObjects(context.Background(), driver.ObjectRef{Kind: driver.KindFolder, Folder: driver.FolderColumns, Database: "QuillTest", Schema: "dbo", Table: "child"})
+	if err != nil || len(cols) != 3 || cols[2].Column == nil || cols[2].Column.Description != "金額" {
+		t.Errorf("columns = %+v %v", cols, err)
+	}
 	dbs, err := s.ListObjects(context.Background(), driver.ObjectRef{Kind: driver.KindFolder, Folder: driver.FolderDatabases})
 	if err != nil || len(dbs) < 2 || dbs[0].Ref.Folder != driver.FolderSystemDatabases {
 		t.Errorf("databases = %+v %v", dbs, err)
@@ -156,7 +161,8 @@ CREATE TABLE dbo.child (id int PRIMARY KEY, parent_id int REFERENCES dbo.parent(
 	found := false
 	for _, o := range catalog {
 		if o.Schema == "dbo" && o.Name == "child" {
-			found = o.Kind == driver.KindTable && len(o.Columns) > 0 && o.Columns[0].Type != ""
+			found = o.Kind == driver.KindTable && len(o.Columns) == 3 && o.Columns[0].Type != "" &&
+				o.Columns[2].Description == "金額" && o.Columns[0].Description == "" && !o.Columns[0].Text
 		}
 	}
 	if !found {

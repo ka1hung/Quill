@@ -1,3 +1,4 @@
+import { updatePackLabels } from "./labels";
 import { useCallback, useEffect, useState } from "react";
 import { Dialogs } from "@wailsio/runtime";
 import { PackService } from "../../bindings/quill/internal/service";
@@ -35,7 +36,10 @@ export function PackPanel({
 
   const reload = useCallback(() => {
     PackService.List()
-      .then((l) => setPacks(l ?? []))
+      .then((l) => {
+        setPacks(l ?? []);
+        updatePackLabels(l ?? []);
+      })
       .catch((e: unknown) => onError(toUserError(e)));
   }, [onError]);
   useEffect(reload, [reload]);

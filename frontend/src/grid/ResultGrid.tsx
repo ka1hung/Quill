@@ -43,6 +43,8 @@ interface Props {
   /** 來源資料表的外鍵：外鍵欄的值以連結色顯示，Ctrl+按一下或右鍵可開啟被參照的資料列。 */
   foreignKeys?: ForeignKey[];
   onOpenReferenced?: (fk: ForeignKey, values: CellValue[]) => void;
+  /** 欄位說明（欄標題滑鼠停留時顯示）；回傳空字串表示沒有說明。 */
+  describe?: (column: string) => string;
 }
 
 const EMPTY_SELECTION: GridSelection = {
@@ -116,6 +118,7 @@ export function ResultGrid({
   labels,
   foreignKeys,
   onOpenReferenced,
+  describe,
 }: Props) {
   const { t } = useI18n();
   const scheme = useColorScheme();
@@ -130,6 +133,7 @@ export function ResultGrid({
   const [exporting, setExporting] = useState<CancellablePromise<number>>();
   const [notice, setNotice] = useState<string>();
   const mouse = useRef({ x: 0, y: 0 });
+  const [tip, setTip] = useState<{ text: string; x: number; y: number }>();
 
   const columns: GridColumn[] = useMemo(
     () =>
@@ -453,6 +457,10 @@ export function ResultGrid({
         e.preventDefault();
         mouse.current = { x: e.clientX, y: e.clientY };
       }}
+      onMouseMove={(e) => {
+        mouse.current = { x: e.clientX, y: e.clientY };
+      }}
+      onMouseLeave={() => setTip(undefined)}
     >
       <DataEditor
         ref={ref}
@@ -461,6 +469,14 @@ export function ResultGrid({
         onHeaderClicked={(col) => {
           const name = meta.columns[col]?.name;
           if (onSort && name) onSort(name);
+        }}
+        onItemHovered={(args) => {
+          const name =
+            args.kind === "header"
+              ? meta.columns[args.location[0]]?.name
+              : undefined;
+          const text = name && describe ? describe(name) : "";
+          setTip(text ? { text, ...mouse.current } : undefined);
         }}
         onCellContextMenu={([col, row], ev) => {
           ev.preventDefault();
@@ -538,6 +554,14 @@ export function ResultGrid({
           ) : (
             <span>{notice}</span>
           )}
+        </div>
+      )}
+      {tip && !menu && (
+        <div
+          className="pointer-events-none fixed z-50 max-w-80 border border-border bg-chrome px-2 py-1 text-[12px] whitespace-pre-wrap shadow"
+          style={{ left: tip.x + 12, top: tip.y + 18 }}
+        >
+          {tip.text}
         </div>
       )}
       {menu && (

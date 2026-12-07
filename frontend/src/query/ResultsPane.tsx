@@ -6,7 +6,8 @@ import { useI18n } from "../i18n";
 import { FilterBar } from "./FilterBar";
 import { ClientStatsView } from "./ClientStatsView";
 import type { CellValue } from "../grid/format";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { describeColumn, usePackLabels } from "../packs/labels";
 import type {
   FilterCond,
   FilterSort,
@@ -80,6 +81,19 @@ export function ResultsPane({
       snap.filter.sort,
     );
   };
+  // 欄位說明：來源資料表的 MS_Description（選取前 1000 列），其次查詢包的中文名稱
+  const packLabels = usePackLabels();
+  const driver = snap.conn?.driver;
+  const descs = snap.columnDescriptions;
+  const describeFirst = useCallback(
+    (col: string) =>
+      describeColumn(packLabels, driver, col, descs?.[col.toLowerCase()]),
+    [packLabels, driver, descs],
+  );
+  const describeOther = useCallback(
+    (col: string) => describeColumn(packLabels, driver, col),
+    [packLabels, driver],
+  );
   const sortBy = (col: string) => {
     const cur = snap.filter.sort[0];
     let next: FilterSort[] = [{ column: col, desc: false }];
@@ -144,6 +158,11 @@ export function ResultsPane({
                         : undefined
                     }
                     onOpenReferenced={onOpenReferenced}
+                    describe={
+                      showFilter && rs.index === 0
+                        ? describeFirst
+                        : describeOther
+                    }
                   />
                 </div>
               ))}

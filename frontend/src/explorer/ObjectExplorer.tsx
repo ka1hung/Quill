@@ -9,6 +9,7 @@ import { toUserError, type UserError } from "../app/errors";
 import { dragText, nodeLabel, nodeIcon, type TreeNode } from "./tree";
 import { ContextMenu } from "../app/ContextMenu";
 import { buildMenu, type ExplorerActions } from "./menu";
+import { describeColumn, usePackLabels } from "../packs/labels";
 
 const ROW_HEIGHT = 22;
 /** 篩選框只篩這些物件；資料夾、伺服器、資料庫一律保留，才看得出物件在哪裡。 */
@@ -59,6 +60,7 @@ export const ObjectExplorer = forwardRef<
   ref,
 ) {
   const { t } = useI18n();
+  const packLabels = usePackLabels();
   const [servers, setServers] = useState<ServerNode[]>([]);
   const [loaded, setLoaded] = useState<Map<string, Loaded>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -118,6 +120,14 @@ export const ObjectExplorer = forwardRef<
     },
     [onError],
   );
+
+  /** 滑鼠停留提示：資料行另附欄位說明（MS_Description；SQLite 用查詢包的中文名稱）。 */
+  const tooltip = (n: TreeNode): string => {
+    if (n.ref.kind !== ObjectKind.KindColumn) return n.label;
+    const driver = servers.find((s) => s.id === n.serverId)?.driver;
+    const desc = describeColumn(packLabels, driver, n.label, n.obj?.column?.description);
+    return desc ? `${n.label}\n${desc}` : n.label;
+  };
 
   // 展開的節點若尚未載入就載入
   const roots = useMemo(() => servers.map(serverNode), [servers]);
@@ -298,7 +308,7 @@ export const ObjectExplorer = forwardRef<
                   setSelected(n.key);
                   setMenu({ node: n, x: e.clientX, y: e.clientY });
                 }}
-                title={n.label}
+                title={tooltip(n)}
               >
                 <span
                   className="inline-block w-4 shrink-0 text-center text-fg-muted"

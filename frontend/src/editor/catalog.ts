@@ -5,6 +5,7 @@ interface Completion {
   label: string;
   type: string;
   detail: string;
+  info?: string;
 }
 
 /** 物件種類 → 補全清單顯示的說明（由呼叫端翻譯）。 */
@@ -15,10 +16,18 @@ export type KindLabel = (kind: string) => string;
  * MSSQL 以「schema › 物件 › 資料行」分層，並以 dbo 為預設 schema（未寫 schema 的表名也能補欄位）；
  * SQLite 沒有 schema，物件直接放在最上層。別名（`FROM Orders o` 後的 `o.`）由 lang-sql 解析。
  */
-export function buildNamespace(objs: readonly CatalogObject[], kindLabel: KindLabel): SQLNamespace {
+export function buildNamespace(
+  objs: readonly CatalogObject[],
+  kindLabel: KindLabel,
+  /** 查詢包的欄位中文名稱（欄名小寫 → 名稱），資料庫沒有說明時顯示。 */
+  labels?: Record<string, string>,
+): SQLNamespace {
   const top: Record<string, SQLNamespace> = {};
   for (const o of objs) {
-    const columns: Completion[] = (o.columns ?? []).map((c) => ({ label: c.name, type: "property", detail: c.type }));
+    const columns: Completion[] = (o.columns ?? []).map((c) => {
+      const info = c.description || labels?.[c.name.toLowerCase()];
+      return { label: c.name, type: "property", detail: c.type, ...(info ? { info } : {}) };
+    });
     const self: Completion = {
       label: o.name,
       type: o.kind === "procedure" || o.kind === "function" ? "function" : "type",
