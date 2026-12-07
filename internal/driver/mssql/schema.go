@@ -95,16 +95,15 @@ func (s *Session) listFolder(ctx context.Context, p driver.ObjectRef) ([]driver.
 		return out, nil
 
 	case driver.FolderTables:
-		return s.schemaObjects(ctx, p.Database, cat(p.Database)+`tables WHERE is_ms_shipped = 0`, driver.KindTable, true)
+		return s.schemaObjects(ctx, p.Database, "tables", "", driver.KindTable, true)
 	case driver.FolderViews:
-		return s.schemaObjects(ctx, p.Database, cat(p.Database)+`views WHERE is_ms_shipped = 0`, driver.KindView, true)
+		return s.schemaObjects(ctx, p.Database, "views", "", driver.KindView, true)
 	case driver.FolderProgrammability:
 		return []driver.Object{folder(p, driver.FolderProcedures), folder(p, driver.FolderFunctions)}, nil
 	case driver.FolderProcedures:
-		return s.schemaObjects(ctx, p.Database, cat(p.Database)+`procedures WHERE is_ms_shipped = 0`, driver.KindProcedure, false)
+		return s.schemaObjects(ctx, p.Database, "procedures", "", driver.KindProcedure, false)
 	case driver.FolderFunctions:
-		return s.schemaObjects(ctx, p.Database,
-			cat(p.Database)+`objects WHERE is_ms_shipped = 0 AND type IN ('FN','IF','TF','FS','FT')`, driver.KindFunction, false)
+		return s.schemaObjects(ctx, p.Database, "objects", ` AND o.type IN ('FN','IF','TF','FS','FT')`, driver.KindFunction, false)
 
 	case driver.FolderColumns:
 		info, err := s.describe(ctx, driver.ObjectRef{Database: p.Database, Schema: p.Schema, Name: p.Table})
@@ -180,9 +179,11 @@ func scanStrings(rows *sql.Rows) ([]string, error) {
 	return out, rows.Err()
 }
 
-// schemaObjects 列出「結構描述.名稱」形式的物件。from 為 [db].sys.xxx WHERE ...（不含使用者輸入的值）。
-func (s *Session) schemaObjects(ctx context.Context, db, from string, kind driver.ObjectKind, children bool) ([]driver.Object, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT SCHEMA_NAME(schema_id, DB_ID(@p1)), name FROM `+from+` ORDER BY 1, 2`, db)
+// schemaObjects 列出「結構描述.名稱」形式的物件。view 是 sys 目錄檢視名稱，extra 是額外條件（皆為程式內常數，不含使用者輸入）。
+func (s *Session) schemaObjects(ctx context.Context, db, view, extra string, kind driver.ObjectKind, children bool) ([]driver.Object, error) {
+	c := cat(db)
+	rows, err := s.db.QueryContext(ctx, `SELECT sc.name, o.name FROM `+c+view+` o JOIN `+c+`schemas sc ON sc.schema_id = o.schema_id
+		WHERE o.is_ms_shipped = 0`+extra+` ORDER BY 1, 2`)
 	if err != nil {
 		return nil, err
 	}
@@ -339,14 +340,15 @@ ORDER BY i.name, ic.key_ordinal`, fullName(t, t.Name))
 func (s *Session) foreignKeys(ctx context.Context, t driver.ObjectRef) ([]driver.ForeignKey, error) {
 	c := cat(t.Database)
 	rows, err := s.db.QueryContext(ctx, `
-SELECT fk.name, pc.name, SCHEMA_NAME(rt.schema_id, DB_ID(@p2)), rt.name, rc.name
+SELECT fk.name, pc.name, rs.name, rt.name, rc.name
 FROM `+c+`foreign_keys fk
 JOIN `+c+`foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
 JOIN `+c+`columns pc ON pc.object_id = fkc.parent_object_id AND pc.column_id = fkc.parent_column_id
 JOIN `+c+`objects rt ON rt.object_id = fkc.referenced_object_id
+JOIN `+c+`schemas rs ON rs.schema_id = rt.schema_id
 JOIN `+c+`columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id
 WHERE fk.parent_object_id = OBJECT_ID(@p1)
-ORDER BY fk.name, fkc.constraint_column_id`, fullName(t, t.Name), t.Database)
+ORDER BY fk.name, fkc.constraint_column_id`, fullName(t, t.Name))
 	if err != nil {
 		return nil, err
 	}

@@ -32,11 +32,11 @@ function MessageRow({ m, onGotoLine }: { m: Message; onGotoLine: (line: number) 
       : null;
   return (
     <div
-      className={`whitespace-pre-wrap py-0.5 ${color} ${m.line ? "cursor-pointer" : ""}`}
-      onDoubleClick={() => m.line && onGotoLine(m.line)}
+      className={`whitespace-pre-wrap py-0.5 ${color} ${m.line && m.kind !== "info" ? "cursor-pointer" : ""}`}
+      onDoubleClick={() => m.line && m.kind !== "info" && onGotoLine(m.line)}
     >
       {header ? <div>{header}</div> : null}
-      {!header && m.line ? <span className="mr-2 underline decoration-dotted">{t("results.line", { n: m.line })}</span> : null}
+      {!header && m.line && m.kind !== "info" ? <span className="mr-2 underline decoration-dotted">{t("results.line", { n: m.line })}</span> : null}
       {text}
       {m.kind === "rowsAffected" && m.elapsed ? (
         <span className="ml-3 text-fg-muted">{t("results.elapsed", { t: formatDuration(m.elapsed) })}</span>
