@@ -108,10 +108,16 @@ func editSQL(e driver.RowEdit, literal bool) (string, []any) {
 	return "UPDATE " + table + " SET " + set + " WHERE " + driver.WhereSQL(e, quoteIdent, param), args
 }
 
+func (s *Session) QuoteIdent(name string) string { return quoteIdent(name) }
+
+func (s *Session) Literal(v any) string { return literalSQL(v) }
+
 func literalSQL(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "NULL"
+	case driver.Blob:
+		return "X'" + x.Hex + "'"
 	case bool:
 		if x {
 			return "1"

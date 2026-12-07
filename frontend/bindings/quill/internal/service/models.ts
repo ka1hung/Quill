@@ -30,6 +30,29 @@ export interface ConnInfo {
 }
 
 /**
+ * CopyRequest 描述方格中要複製的範圍：資料列範圍與欄位（依顯示順序）。
+ */
+export interface CopyRequest {
+    /**
+     * 結果集
+     */
+    "index": number;
+    "rows": RowRange[] | null;
+    "cols": number[] | null;
+    "format": string;
+
+    /**
+     * 連同標頭一起複製（只影響 text）
+     */
+    "headers": boolean;
+
+    /**
+     * Table 是 INSERT 的目標資料表名稱（結果集不一定來自單一資料表，由使用者事後修改）。
+     */
+    "table": string;
+}
+
+/**
  * DoneEvent：整次執行結束。
  */
 export interface DoneEvent {
@@ -79,6 +102,14 @@ export interface ResultSetEvent {
     "runId": string;
     "index": number;
     "columns": driver$0.Column[] | null;
+}
+
+/**
+ * RowRange 是 [From, To) 的資料列範圍。
+ */
+export interface RowRange {
+    "from": number;
+    "to": number;
 }
 
 /**

@@ -16,10 +16,12 @@ export {
 
 export type {
     ConnInfo,
+    CopyRequest,
     DoneEvent,
     MessageEvent,
     OpenFilesEvent,
     ResultSetEvent,
+    RowRange,
     RowsEvent,
     RunOptions,
     SavedConnection,

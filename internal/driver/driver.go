@@ -43,6 +43,11 @@ type Session interface {
 	// ApplyEdit 在交易中套用「編輯前 200 個資料列」的一筆變更；影響列數 ≠ 1 時回滾並回傳 CodeConflict。
 	// 新增時回傳資料庫實際存入的那一列（含 IDENTITY 與預設值），其他操作回傳 nil。
 	ApplyEdit(ctx context.Context, e RowEdit) (map[string]any, error)
+	// QuoteIdent 以該資料庫的寫法引用識別碼（[x] 或 "x"）。
+	QuoteIdent(name string) string
+	// Literal 以該資料庫的常值寫法表示一個值（複製為 INSERT 用；實際執行一律參數化）。
+	// v 為 Normalize 後的值（nil、bool、int64、float64、string、Blob）。
+	Literal(v any) string
 	// EditScript 回傳變更對應的 SQL（只供預覽顯示，值以常值呈現；實際執行一律參數化）。
 	EditScript(e RowEdit) string
 	ReadOnly() bool

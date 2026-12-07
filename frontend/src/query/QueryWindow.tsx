@@ -179,7 +179,7 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(function QueryWi
         <>
           <div className="h-1 shrink-0 cursor-row-resize bg-border" onPointerDown={startDrag} />
           <div className="min-h-0 flex-1">
-            <ResultsPane snap={snap} onTab={(t) => model.setTab(t)} onGotoLine={(l) => editor.current?.gotoLine(l)} />
+            <ResultsPane snap={snap} onTab={(t) => model.setTab(t)} onGotoLine={(l) => editor.current?.gotoLine(l)} windowId={model.id} onError={onError} />
           </div>
         </>
       ) : null}

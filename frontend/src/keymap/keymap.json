@@ -38,5 +38,8 @@
   "palette.open": { "win": ["Ctrl+Q"], "mac": ["Cmd+Shift+P"] },
   "settings.macCtrl": { "win": [] },
   "tab.close": { "win": ["Ctrl+F4"], "mac": ["Cmd+W", "Ctrl+F4"] },
+  "grid.copy": { "win": ["Ctrl+C"], "when": "grid" },
+  "grid.copyWithHeaders": { "win": ["Ctrl+Shift+C"], "when": "grid" },
+  "grid.selectAll": { "win": ["Ctrl+A"], "when": "grid" },
   "dialog.cancel": { "win": ["Escape"] }
 }

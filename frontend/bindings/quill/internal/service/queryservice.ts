@@ -47,6 +47,13 @@ export function Connect(windowID: string, cfg: driver$0.ConnConfig): $Cancellabl
 }
 
 /**
+ * CopyCells 依方格選取範圍產生要放進剪貼簿的文字。資料取自 Go 端保留的結果（不受前端已載入範圍限制）。
+ */
+export function CopyCells(windowID: string, runID: string, req: $models.CopyRequest): $CancellablePromise<string> {
+    return $Call.ByID(1055513607, windowID, runID, req);
+}
+
+/**
  * Databases 列出查詢視窗的連線上可用的資料庫（工具列「可用的資料庫」下拉，含系統資料庫），依名稱排序。
  */
 export function Databases(windowID: string): $CancellablePromise<string[] | null> {
@@ -130,6 +137,14 @@ export function OpenFile(windowID: string, path: string, readOnly: boolean): $Ca
  */
 export function Run(windowID: string, sqlText: string, baseLine: number, opt: $models.RunOptions): $CancellablePromise<string> {
     return $Call.ByID(2743126944, windowID, sqlText, baseLine, opt);
+}
+
+/**
+ * SaveResults 把一個結果集另存成檔案（方格右鍵「另存結果」）：.csv 以逗號分隔（必要時加引號），
+ * 其他副檔名以 Tab 分隔；UTF-8 含 BOM（Excel 開啟中文不會亂碼）、CRLF 換行、含標頭。
+ */
+export function SaveResults(windowID: string, runID: string, index: number, path: string): $CancellablePromise<void> {
+    return $Call.ByID(3309510728, windowID, runID, index, path);
 }
 
 /**

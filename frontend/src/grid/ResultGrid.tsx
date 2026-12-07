@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DataEditor, {
+  CompactSelection,
   GridCellKind,
+  type GridSelection,
   type DataEditorRef,
   type GridCell,
   type GridColumn,
@@ -14,20 +16,63 @@ import { palette, useColorScheme } from "../app/theme";
 import { useI18n } from "../i18n";
 import { formatCell, isNumericType } from "./format";
 import { setProperties } from "../properties/store";
+import { Clipboard, Dialogs } from "@wailsio/runtime";
+import { QueryService } from "../../bindings/quill/internal/service";
+import { ContextMenu, SEPARATOR, type MenuItem } from "../app/ContextMenu";
+import { useCommands, shortcutLabel } from "../keymap/keymap";
 
 interface Props {
   meta: ResultSetMeta;
+  windowId: string;
+  runId?: string;
+  onError?: (e: unknown) => void;
+}
+
+const EMPTY_SELECTION: GridSelection = {
+  columns: CompactSelection.empty(),
+  rows: CompactSelection.empty(),
+};
+
+/** 把連續的索引壓成 [from, to) 範圍。 */
+function toRanges(sel: CompactSelection): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  for (const i of sel) {
+    const last = out[out.length - 1];
+    if (last && last.to === i) last.to = i + 1;
+    else out.push({ from: i, to: i + 1 });
+  }
+  return out;
+}
+
+/** 依 Glide 的選取狀態算出要複製的列與欄（同 SSMS：選資料列＝整列；選欄＝整欄）。 */
+export function selectionToRequest(
+  sel: GridSelection,
+  rowCount: number,
+  colCount: number,
+): { rows: { from: number; to: number }[]; cols: number[] } | undefined {
+  const allCols = Array.from({ length: colCount }, (_, i) => i);
+  if (sel.rows.length > 0) return { rows: toRanges(sel.rows), cols: allCols };
+  if (sel.columns.length > 0)
+    return { rows: [{ from: 0, to: rowCount }], cols: sel.columns.toArray() };
+  const r = sel.current?.range;
+  if (!r || r.width === 0 || r.height === 0) return undefined;
+  return {
+    rows: [{ from: r.y, to: r.y + r.height }],
+    cols: Array.from({ length: r.width }, (_, i) => r.x + i),
+  };
 }
 
 const MIN_W = 50;
 const MAX_W = 400;
-const FONT = '13px "Segoe UI", "Microsoft JhengHei UI", -apple-system, "PingFang TC", sans-serif';
+const FONT =
+  '13px "Segoe UI", "Microsoft JhengHei UI", -apple-system, "PingFang TC", sans-serif';
 /** 自動欄寬取樣的列數（同 SSMS 依第一批資料決定欄寬）。 */
 const SAMPLE_ROWS = 100;
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string, bold = false): number {
-  if (measureCtx === undefined) measureCtx = document.createElement("canvas").getContext("2d");
+  if (measureCtx === undefined)
+    measureCtx = document.createElement("canvas").getContext("2d");
   if (!measureCtx) return text.length * 8;
   measureCtx.font = bold ? `600 ${FONT}` : FONT;
   return measureCtx.measureText(text).width;
@@ -38,7 +83,7 @@ function fit(w: number): number {
 }
 
 /** 結果方格：資料留在 Go 端，依可見範圍分頁取用（虛擬捲動）。 */
-export function ResultGrid({ meta }: Props) {
+export function ResultGrid({ meta, windowId, runId, onError }: Props) {
   const { t } = useI18n();
   const scheme = useColorScheme();
   const p = palette(scheme);
@@ -46,6 +91,10 @@ export function ResultGrid({ meta }: Props) {
   const visible = useRef<Rectangle>({ x: 0, y: 0, width: 0, height: 50 });
   const [widths, setWidths] = useState<Record<number, number>>({}); // 使用者拖曳調整的欄寬
   const [autoWidths, setAutoWidths] = useState<number[]>();
+  const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
+  const [menu, setMenu] = useState<{ x: number; y: number }>();
+  const [focused, setFocused] = useState(false);
+  const mouse = useRef({ x: 0, y: 0 });
 
   const columns: GridColumn[] = useMemo(
     () =>
@@ -56,7 +105,10 @@ export function ResultGrid({ meta }: Props) {
       })),
     [meta.columns, widths, autoWidths, t],
   );
-  const numeric = useMemo(() => meta.columns.map((c) => isNumericType(c.dbType)), [meta.columns]);
+  const numeric = useMemo(
+    () => meta.columns.map((c) => isNumericType(c.dbType)),
+    [meta.columns],
+  );
   const bytesLabel = useCallback((n: number) => t("results.bytes", { n }), [t]);
 
   // 分頁載入完成時，只重繪落在可見範圍內的儲存格；第一頁載入時依內容決定欄寬
@@ -70,20 +122,29 @@ export function ResultGrid({ meta }: Props) {
               let w = textWidth(c.name, true);
               for (let r = 0; r < Math.min(SAMPLE_ROWS, to); r++) {
                 const row = meta.cache.get(r);
-                if (row) w = Math.max(w, textWidth(formatCell(row[col], bytesLabel).text));
+                if (row)
+                  w = Math.max(
+                    w,
+                    textWidth(formatCell(row[col], bytesLabel).text),
+                  );
               }
               return fit(w);
             });
           });
         }
-      const v = visible.current;
-      const start = Math.max(from, v.y);
-      const end = Math.min(to, v.y + v.height + 1);
-      const cells: { cell: Item }[] = [];
-      for (let r = start; r < end; r++) {
-        for (let c = v.x; c < Math.min(v.x + v.width + 1, meta.columns.length); c++) cells.push({ cell: [c, r] });
-      }
-      if (cells.length) ref.current?.updateCells(cells);
+        const v = visible.current;
+        const start = Math.max(from, v.y);
+        const end = Math.min(to, v.y + v.height + 1);
+        const cells: { cell: Item }[] = [];
+        for (let r = start; r < end; r++) {
+          for (
+            let c = v.x;
+            c < Math.min(v.x + v.width + 1, meta.columns.length);
+            c++
+          )
+            cells.push({ cell: [c, r] });
+        }
+        if (cells.length) ref.current?.updateCells(cells);
       }),
     [meta.cache, meta.columns, bytesLabel],
   );
@@ -105,7 +166,10 @@ export function ResultGrid({ meta }: Props) {
         displayData: f.text,
         copyData: f.copy,
         allowOverlay: false,
-        contentAlign: f.kind === "number" || (numeric[col] && f.kind === "text") ? "right" : undefined,
+        contentAlign:
+          f.kind === "number" || (numeric[col] && f.kind === "text")
+            ? "right"
+            : undefined,
         themeOverride: f.kind === "null" ? { bgCell: p.nullBg } : undefined,
       };
     },
@@ -122,56 +186,218 @@ export function ResultGrid({ meta }: Props) {
 
   const theme = useMemo(() => gridTheme(p), [p]);
 
+  const copy = useCallback(
+    async (format: string, headers = false) => {
+      if (!runId) return;
+      const req = selectionToRequest(
+        selection,
+        meta.available,
+        meta.columns.length,
+      );
+      if (!req) return;
+      try {
+        const text = await QueryService.CopyCells(windowId, runId, {
+          index: meta.index,
+          rows: req.rows,
+          cols: req.cols,
+          format,
+          headers,
+          table: "",
+        });
+        await Clipboard.SetText(text);
+      } catch (e) {
+        onError?.(e);
+      }
+    },
+    [
+      runId,
+      windowId,
+      selection,
+      meta.index,
+      meta.available,
+      meta.columns.length,
+      onError,
+    ],
+  );
+
+  const selectAll = useCallback(() => {
+    const rows = meta.available;
+    const cols = meta.columns.length;
+    if (rows === 0 || cols === 0) return;
+    setSelection({
+      current: {
+        cell: [0, 0],
+        range: { x: 0, y: 0, width: cols, height: rows },
+        rangeStack: [],
+      },
+      columns: CompactSelection.empty(),
+      rows: CompactSelection.empty(),
+    });
+  }, [meta.available, meta.columns.length]);
+
+  const saveAs = useCallback(async () => {
+    if (!runId) return;
+    try {
+      const path = await Dialogs.SaveFile({
+        Title: t("grid.saveTitle"),
+        Filename: "Results.csv",
+        Filters: [
+          { DisplayName: t("grid.csvFilter"), Pattern: "*.csv" },
+          { DisplayName: t("grid.txtFilter"), Pattern: "*.txt" },
+          { DisplayName: "*.*", Pattern: "*.*" },
+        ],
+      });
+      if (!path) return;
+      await QueryService.SaveResults(windowId, runId, meta.index, path);
+    } catch (e) {
+      onError?.(e);
+    }
+  }, [runId, windowId, meta.index, onError, t]);
+
+  useCommands(
+    {
+      "grid.copy": () => void copy("text"),
+      "grid.copyWithHeaders": () => void copy("text", true),
+      "grid.selectAll": selectAll,
+    },
+    focused,
+  );
+
+  const menuItems: MenuItem[] = [
+    {
+      label: t("grid.copy"),
+      shortcut: shortcutLabel("grid.copy"),
+      onClick: () => void copy("text"),
+    },
+    {
+      label: t("grid.copyWithHeaders"),
+      shortcut: shortcutLabel("grid.copyWithHeaders"),
+      onClick: () => void copy("text", true),
+    },
+    {
+      label: t("grid.selectAll"),
+      shortcut: shortcutLabel("grid.selectAll"),
+      onClick: selectAll,
+    },
+    SEPARATOR,
+    { label: t("grid.saveAs"), onClick: () => void saveAs() },
+    SEPARATOR,
+    {
+      label: t("grid.copyAs"),
+      items: [
+        { label: t("grid.copyInsert"), onClick: () => void copy("insert") },
+        { label: t("grid.copyJson"), onClick: () => void copy("json") },
+        { label: t("grid.copyMarkdown"), onClick: () => void copy("markdown") },
+      ],
+    },
+  ];
+
   return (
-    <DataEditor
-      ref={ref}
-      width="100%"
-      height="100%"
-      columns={columns}
-      rows={meta.available}
-      getCellContent={getCellContent}
-      getCellsForSelection
-      onVisibleRegionChanged={onVisibleRegionChanged}
-      onColumnResize={(_col, w, idx) => setWidths((prev) => ({ ...prev, [idx]: w }))}
-      onCellClicked={([col, row]) => {
-        // 屬性視窗：選到儲存格時顯示完整內容
-        const v = meta.cache.get(row)?.[col];
-        if (v === undefined) return;
-        setProperties({ title: meta.columns[col]?.name ?? "", text: formatCell(v, bytesLabel).copy });
+    <div
+      className="h-full w-full"
+      data-keymap-context="grid"
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setFocused(false);
       }}
-      rowMarkers="number"
-      rowHeight={22}
-      headerHeight={24}
-      smoothScrollX
-      smoothScrollY
-      theme={theme}
-    />
+      onContextMenuCapture={(e) => {
+        e.preventDefault();
+        mouse.current = { x: e.clientX, y: e.clientY };
+      }}
+    >
+      <DataEditor
+        ref={ref}
+        gridSelection={selection}
+        onGridSelectionChange={setSelection}
+        onCellContextMenu={([col, row], ev) => {
+          ev.preventDefault();
+          // 右鍵點在選取範圍外：先選取該儲存格（同 SSMS）
+          const sel = selection;
+          const r = sel.current?.range;
+          const inside =
+            sel.rows.hasIndex(row) ||
+            sel.columns.hasIndex(col) ||
+            (r !== undefined &&
+              col >= r.x &&
+              col < r.x + r.width &&
+              row >= r.y &&
+              row < r.y + r.height);
+          if (!inside && col >= 0) {
+            setSelection({
+              current: {
+                cell: [col, row],
+                range: { x: col, y: row, width: 1, height: 1 },
+                rangeStack: [],
+              },
+              columns: CompactSelection.empty(),
+              rows: CompactSelection.empty(),
+            });
+          }
+          setMenu({ ...mouse.current });
+        }}
+        width="100%"
+        height="100%"
+        columns={columns}
+        rows={meta.available}
+        getCellContent={getCellContent}
+        getCellsForSelection
+        onVisibleRegionChanged={onVisibleRegionChanged}
+        onColumnResize={(_col, w, idx) =>
+          setWidths((prev) => ({ ...prev, [idx]: w }))
+        }
+        onCellClicked={([col, row]) => {
+          // 屬性視窗：選到儲存格時顯示完整內容
+          const v = meta.cache.get(row)?.[col];
+          if (v === undefined) return;
+          setProperties({
+            title: meta.columns[col]?.name ?? "",
+            text: formatCell(v, bytesLabel).copy,
+          });
+        }}
+        rowMarkers="number"
+        rowHeight={22}
+        headerHeight={24}
+        smoothScrollX
+        smoothScrollY
+        theme={theme}
+      />
+      {menu && (
+        <ContextMenu
+          items={menuItems}
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(undefined)}
+        />
+      )}
+    </div>
   );
 }
 
 /** Glide Data Grid 的配色（結果方格與編輯方格共用）。 */
 export function gridTheme(p: ReturnType<typeof palette>): Partial<Theme> {
   return {
-      accentColor: p.accent,
-      accentLight: p.selection,
-      bgCell: p.surface,
-      bgCellMedium: p.surfaceAlt,
-      bgHeader: p.chrome,
-      bgHeaderHasFocus: p.surfaceAlt,
-      bgHeaderHovered: p.surfaceAlt,
-      bgBubble: p.surfaceAlt,
-      textDark: p.fg,
-      textMedium: p.fgMuted,
-      textLight: p.fgMuted,
-      textHeader: p.fg,
-      textHeaderSelected: "#ffffff",
-      borderColor: p.border,
-      horizontalBorderColor: p.border,
-      headerBottomBorderColor: p.border,
-      fontFamily: '"Segoe UI", "Microsoft JhengHei UI", -apple-system, "PingFang TC", sans-serif',
-      baseFontStyle: "13px",
-      headerFontStyle: "600 13px",
-      editorFontSize: "13px",
-      cellHorizontalPadding: 6,
-    };
+    accentColor: p.accent,
+    accentLight: p.selection,
+    bgCell: p.surface,
+    bgCellMedium: p.surfaceAlt,
+    bgHeader: p.chrome,
+    bgHeaderHasFocus: p.surfaceAlt,
+    bgHeaderHovered: p.surfaceAlt,
+    bgBubble: p.surfaceAlt,
+    textDark: p.fg,
+    textMedium: p.fgMuted,
+    textLight: p.fgMuted,
+    textHeader: p.fg,
+    textHeaderSelected: "#ffffff",
+    borderColor: p.border,
+    horizontalBorderColor: p.border,
+    headerBottomBorderColor: p.border,
+    fontFamily:
+      '"Segoe UI", "Microsoft JhengHei UI", -apple-system, "PingFang TC", sans-serif',
+    baseFontStyle: "13px",
+    headerFontStyle: "600 13px",
+    editorFontSize: "13px",
+    cellHorizontalPadding: 6,
+  };
 }

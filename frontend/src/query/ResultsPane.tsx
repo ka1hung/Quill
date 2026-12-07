@@ -8,10 +8,12 @@ interface Props {
   snap: QuerySnapshot;
   onTab: (tab: ResultsTab) => void;
   onGotoLine: (line: number) => void;
+  windowId: string;
+  onError?: (e: unknown) => void;
 }
 
 /** 結果窗格：「結果」分頁內多個結果集上下排列；「訊息」分頁顯示訊息。 */
-export function ResultsPane({ snap, onTab, onGotoLine }: Props) {
+export function ResultsPane({ snap, onTab, onGotoLine, windowId, onError }: Props) {
   const { t } = useI18n();
   const sets = snap.resultSets;
   const asText = snap.runOutput === "text";
@@ -33,7 +35,7 @@ export function ResultsPane({ snap, onTab, onGotoLine }: Props) {
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               {sets.map((rs) => (
                 <div key={rs.index} className="min-h-[140px] flex-1 basis-0 border-b-4 border-chrome">
-                  <ResultGrid meta={rs} />
+                  <ResultGrid meta={rs} windowId={windowId} runId={snap.runId} onError={onError} />
                 </div>
               ))}
             </div>
