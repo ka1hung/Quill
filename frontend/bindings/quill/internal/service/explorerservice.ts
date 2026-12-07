@@ -55,11 +55,37 @@ export function Disconnect(serverID: string): $CancellablePromise<void> {
     return $Call.ByID(4207790810, serverID);
 }
 
+export function DropLogin(serverID: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(3716195626, serverID, name);
+}
+
+export function DropRole(serverID: string, database: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(2475320737, serverID, database, name);
+}
+
+export function DropUser(serverID: string, database: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(821686234, serverID, database, name);
+}
+
 /**
  * EditScript 回傳變更的 SQL（暫存模式的預覽）。
  */
 export function EditScript(serverID: string, edits: driver$0.RowEdit[] | null): $CancellablePromise<string> {
     return $Call.ByID(2384108447, serverID, edits);
+}
+
+/**
+ * Login 讀出登入屬性；name 為空時回傳「新增登入」的預設值。
+ */
+export function Login(serverID: string, name: string): $CancellablePromise<driver$0.Login | null> {
+    return $Call.ByID(826579661, serverID, name);
+}
+
+/**
+ * LoginScript 回傳登入對話框的指令碼（密碼以範本參數代替）。
+ */
+export function LoginScript(serverID: string, c: driver$0.LoginChange): $CancellablePromise<string> {
+    return $Call.ByID(2034139522, serverID, c);
 }
 
 /**
@@ -74,6 +100,32 @@ export function OpenQuery(serverID: string, windowID: string, database: string):
  */
 export function Parameters(serverID: string, obj: driver$0.ObjectRef): $CancellablePromise<driver$0.Parameter[] | null> {
     return $Call.ByID(1204706228, serverID, obj);
+}
+
+/**
+ * Role 讀出資料庫角色；name 為空時回傳「新增資料庫角色」的預設值。
+ */
+export function Role(serverID: string, database: string, name: string): $CancellablePromise<driver$0.DBRole | null> {
+    return $Call.ByID(3476469424, serverID, database, name);
+}
+
+export function RoleScript(serverID: string, c: driver$0.RoleChange): $CancellablePromise<string> {
+    return $Call.ByID(2663192211, serverID, c);
+}
+
+/**
+ * SaveLogin 新增或修改登入（密碼只傳給資料庫，不會記錄）。
+ */
+export function SaveLogin(serverID: string, c: driver$0.LoginChange): $CancellablePromise<void> {
+    return $Call.ByID(347707802, serverID, c);
+}
+
+export function SaveRole(serverID: string, c: driver$0.RoleChange): $CancellablePromise<void> {
+    return $Call.ByID(3245126353, serverID, c);
+}
+
+export function SaveUser(serverID: string, c: driver$0.UserChange): $CancellablePromise<void> {
+    return $Call.ByID(3781625610, serverID, c);
 }
 
 /**
@@ -110,4 +162,15 @@ export function SearchTable(serverID: string, t: $models.SearchTarget, value: st
  */
 export function Servers(): $CancellablePromise<$models.ServerNode[] | null> {
     return $Call.ByID(2188701224);
+}
+
+/**
+ * User 讀出資料庫使用者；name 為空時回傳「新增使用者」的預設值。
+ */
+export function User(serverID: string, database: string, name: string): $CancellablePromise<driver$0.DBUser | null> {
+    return $Call.ByID(2702958819, serverID, database, name);
+}
+
+export function UserScript(serverID: string, c: driver$0.UserChange): $CancellablePromise<string> {
+    return $Call.ByID(2204754916, serverID, c);
 }

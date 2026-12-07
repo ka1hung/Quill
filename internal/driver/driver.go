@@ -371,6 +371,8 @@ type Object struct {
 	Column *ColumnBrief `json:"column,omitempty"`
 	// Unique 只在索引節點提供。
 	Unique bool `json:"unique,omitempty"`
+	// Disabled 標示已停用的登入（同 SSMS 圖示上的紅色向下箭頭）。
+	Disabled bool `json:"disabled,omitempty"`
 	// Rows 是資料表的資料列數（只在 Details 提供；nil＝不適用或未知）。
 	Rows *int64 `json:"rows,omitempty"`
 	// Created 是建立日期（RFC 3339；只在 Details 提供，資料庫不記錄時為空）。

@@ -280,6 +280,43 @@ export interface ConnConfig {
 }
 
 /**
+ * DBRole 是「資料庫角色」對話框的內容。
+ */
+export interface DBRole {
+    "database": string;
+    "name": string;
+    "owner": string;
+
+    /**
+     * Fixed 是固定資料庫角色（db_owner 等）：不能改名或刪除。
+     */
+    "fixed": boolean;
+
+    /**
+     * Members 是可加入的使用者與角色，以及是否為成員。
+     */
+    "members": RoleMembership[] | null;
+}
+
+/**
+ * DBUser 是「資料庫使用者」對話框的內容；Name 為空時是新增的預設值與選項。
+ */
+export interface DBUser {
+    "database": string;
+    "name": string;
+    "type": string;
+    "login": string;
+    "defaultSchema": string;
+    "roles": RoleMembership[] | null;
+
+    /**
+     * Logins 是可對應的登入（新增時選擇）；Schemas 是資料庫中的結構描述。
+     */
+    "logins": string[] | null;
+    "schemas": string[] | null;
+}
+
+/**
  * EditOp 是資料列變更的種類。
  */
 export enum EditOp {
@@ -315,6 +352,38 @@ export enum FolderKind {
      * The Go zero value for the underlying type of the enum.
      */
     $zero = "",
+
+    /**
+     * 物件總管的安全性節點。
+     *
+     * 安全性（伺服器層級或資料庫層級，Database 是否為空區分）
+     */
+    FolderSecurity = "security",
+
+    /**
+     * 登入
+     */
+    FolderLogins = "logins",
+
+    /**
+     * 伺服器角色
+     */
+    FolderServerRoles = "serverRoles",
+
+    /**
+     * 使用者
+     */
+    FolderUsers = "users",
+
+    /**
+     * 角色
+     */
+    FolderRoles = "roles",
+
+    /**
+     * 資料庫角色
+     */
+    FolderDatabaseRoles = "databaseRoles",
 
     FolderDatabases = "databases",
     FolderSystemDatabases = "systemDatabases",
@@ -357,6 +426,65 @@ export interface IndexInfo {
     "columns": string[] | null;
     "unique": boolean;
     "primary": boolean;
+}
+
+/**
+ * Login 是「登入屬性」對話框的內容；Name 為空時是「新增登入」的預設值與選項。
+ */
+export interface Login {
+    "name": string;
+    "type": string;
+    "disabled": boolean;
+    "defaultDatabase": string;
+    "checkPolicy": boolean;
+    "checkExpiration": boolean;
+
+    /**
+     * ServerRoles 是伺服器角色與是否為成員（public 一律是成員且不能取消）。
+     */
+    "serverRoles": RoleMembership[] | null;
+
+    /**
+     * Mappings 是每個資料庫的使用者對應（含未對應的資料庫）。
+     */
+    "mappings": LoginMapping[] | null;
+}
+
+/**
+ * LoginChange 是要套用的登入設定（新增或修改）；ServerRoles、Mappings 為完整的目標狀態。
+ */
+export interface LoginChange {
+    "new": boolean;
+    "name": string;
+
+    /**
+     * LoginSQL 或 LoginWindows（新增時）
+     */
+    "type": string;
+
+    /**
+     * Password 只在新增 SQL 登入或 SetPassword 時使用；不會寫入任何記錄或指令碼。
+     */
+    "password": string;
+    "setPassword": boolean;
+    "mustChange": boolean;
+    "checkPolicy": boolean;
+    "checkExpiration": boolean;
+    "defaultDatabase": string;
+    "disabled": boolean;
+    "serverRoles": string[] | null;
+    "mappings": LoginMapping[] | null;
+}
+
+/**
+ * LoginMapping 是登入在一個資料庫中的使用者對應與角色成員資格。
+ */
+export interface LoginMapping {
+    "database": string;
+    "mapped": boolean;
+    "user": string;
+    "defaultSchema": string;
+    "roles": RoleMembership[] | null;
 }
 
 /**
@@ -458,6 +586,11 @@ export interface $Object {
     "unique"?: boolean;
 
     /**
+     * Disabled 標示已停用的登入（同 SSMS 圖示上的紅色向下箭頭）。
+     */
+    "disabled"?: boolean;
+
+    /**
      * Rows 是資料表的資料列數（只在 Details 提供；nil＝不適用或未知）。
      */
     "rows"?: number | null;
@@ -476,6 +609,28 @@ export enum ObjectKind {
      * The Go zero value for the underlying type of the enum.
      */
     $zero = "",
+
+    /**
+     * 物件總管的安全性節點。
+     *
+     * 伺服器登入
+     */
+    KindLogin = "login",
+
+    /**
+     * 伺服器角色
+     */
+    KindServerRole = "serverRole",
+
+    /**
+     * 資料庫使用者
+     */
+    KindUser = "user",
+
+    /**
+     * 資料庫角色
+     */
+    KindRole = "role",
 
     KindServer = "server",
     KindDatabase = "database",
@@ -599,6 +754,25 @@ export interface RestoreOptions {
 }
 
 /**
+ * RoleChange 是要套用的資料庫角色設定；Members 為完整的目標成員。
+ */
+export interface RoleChange {
+    "database": string;
+    "new": boolean;
+    "name": string;
+    "owner": string;
+    "members": string[] | null;
+}
+
+/**
+ * RoleMembership 是一個角色與是否為成員。
+ */
+export interface RoleMembership {
+    "name": string;
+    "member": boolean;
+}
+
+/**
  * RowEdit 是「編輯前 200 個資料列」的一筆變更。值為 nil 表示 NULL。
  */
 export interface RowEdit {
@@ -717,6 +891,23 @@ export interface TableInfo {
     "foreignKeys"?: ForeignKey[] | null;
     "indexes"?: IndexInfo[] | null;
     "triggers"?: string[] | null;
+}
+
+/**
+ * UserChange 是要套用的資料庫使用者設定；Roles 為完整的目標成員資格。
+ */
+export interface UserChange {
+    "database": string;
+    "new": boolean;
+    "name": string;
+
+    /**
+     * UserWithLogin、UserWithoutLogin 或 UserWindows（新增時）
+     */
+    "type": string;
+    "login": string;
+    "defaultSchema": string;
+    "roles": string[] | null;
 }
 
 /**

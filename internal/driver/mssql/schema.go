@@ -40,12 +40,13 @@ func cat(db string) string { return QuoteIdent(db) + ".sys." }
 func (s *Session) ListObjects(ctx context.Context, parent driver.ObjectRef) ([]driver.Object, error) {
 	switch parent.Kind {
 	case "", driver.KindServer:
-		return []driver.Object{folder(driver.ObjectRef{}, driver.FolderDatabases)}, nil
+		return []driver.Object{folder(driver.ObjectRef{}, driver.FolderDatabases), folder(driver.ObjectRef{}, driver.FolderSecurity)}, nil
 	case driver.KindDatabase:
 		return []driver.Object{
 			folder(parent, driver.FolderTables),
 			folder(parent, driver.FolderViews),
 			folder(parent, driver.FolderProgrammability),
+			folder(parent, driver.FolderSecurity),
 		}, nil
 	case driver.KindTable:
 		return []driver.Object{
@@ -156,8 +157,48 @@ func (s *Session) listFolder(ctx context.Context, p driver.ObjectRef) ([]driver.
 			}
 		}
 		return out, nil
+
+	case driver.FolderSecurity:
+		if p.Database == "" {
+			return []driver.Object{folder(p, driver.FolderLogins), folder(p, driver.FolderServerRoles)}, nil
+		}
+		return []driver.Object{folder(p, driver.FolderUsers), folder(p, driver.FolderRoles)}, nil
+	case driver.FolderRoles:
+		return []driver.Object{folder(p, driver.FolderDatabaseRoles)}, nil
+	case driver.FolderLogins:
+		return s.principals(ctx, `SELECT name, is_disabled FROM sys.server_principals
+			WHERE type IN ('S', 'U', 'G', 'C', 'K') AND name NOT LIKE N'##%' ORDER BY name`, driver.KindLogin, "")
+	case driver.FolderServerRoles:
+		return s.principals(ctx, `SELECT name, CAST(0 AS bit) FROM sys.server_principals WHERE type = 'R' ORDER BY name`, driver.KindServerRole, "")
+	case driver.FolderUsers:
+		// 同 SSMS：guest 沒有 CONNECT 權限時標示為停用
+		return s.principals(ctx, `SELECT p.name, CAST(CASE WHEN p.name = N'guest' AND NOT EXISTS (
+				SELECT 1 FROM `+cat(p.Database)+`database_permissions dp WHERE dp.grantee_principal_id = p.principal_id
+				AND dp.type = 'CO' AND dp.state IN ('G', 'W')) THEN 1 ELSE 0 END AS bit)
+			FROM `+cat(p.Database)+`database_principals p WHERE p.type NOT IN ('R', 'A') AND p.principal_id > 0 ORDER BY p.name`, driver.KindUser, p.Database)
+	case driver.FolderDatabaseRoles:
+		return s.principals(ctx, `SELECT name, CAST(0 AS bit) FROM `+cat(p.Database)+`database_principals WHERE type = 'R' ORDER BY name`, driver.KindRole, p.Database)
 	}
 	return nil, nil
+}
+
+// principals 列出登入／使用者／角色節點（查詢回傳名稱與是否停用）。
+func (s *Session) principals(ctx context.Context, query string, kind driver.ObjectKind, database string) ([]driver.Object, error) {
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []driver.Object{}
+	for rows.Next() {
+		var o driver.Object
+		if err := rows.Scan(&o.Label, &o.Disabled); err != nil {
+			return nil, err
+		}
+		o.Ref = driver.ObjectRef{Kind: kind, Database: database, Name: o.Label}
+		out = append(out, o)
+	}
+	return out, rows.Err()
 }
 
 func boolInt(b bool) int {

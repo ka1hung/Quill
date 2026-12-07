@@ -1,4 +1,5 @@
 import {
+  FolderKind,
   ObjectKind,
   ScriptKind,
 } from "../../bindings/quill/internal/driver/models";
@@ -8,6 +9,10 @@ import type { TreeNode } from "./tree";
 import type { TaskKind } from "./TaskDialogs";
 
 export type ScriptTarget = "window" | "file" | "clipboard";
+
+/** 安全性節點的動作：新增登入／使用者／資料庫角色、屬性、刪除。 */
+export type AccountMode =
+  "newLogin" | "newUser" | "newRole" | "edit" | "delete";
 
 /** 物件總管右鍵選單觸發的動作（由 App 實作：開新查詢視窗、剪貼簿等）。 */
 export interface ExplorerActions {
@@ -26,6 +31,8 @@ export interface ExplorerActions {
   task(n: TreeNode, kind: TaskKind): void;
   /** 資料表「設計」：表結構檢視（唯讀）。 */
   design(n: TreeNode): void;
+  /** 安全性（登入、使用者、資料庫角色）；done 在變更完成後重新整理物件總管。 */
+  account(n: TreeNode, mode: AccountMode, done?: () => void): void;
 }
 
 /**
@@ -84,7 +91,83 @@ export function buildMenu(
     to(ScriptKind.ScriptDropCreate),
   ];
 
+  // 安全性：唯讀連線不能新增或刪除（Go 端也會擋）
+  const acc = (label: string, mode: AccountMode): MenuItem => ({
+    label,
+    disabled: readOnly && mode !== "edit",
+    onClick: () => a.account(n, mode),
+  });
+  const accountScript = (label: string): MenuItem => ({
+    label,
+    items: [
+      to(ScriptKind.ScriptCreate),
+      to(ScriptKind.ScriptDrop),
+      to(ScriptKind.ScriptDropCreate),
+    ],
+  });
+  const accountProps: MenuItem = {
+    label: t("term.properties"),
+    onClick: () => a.account(n, "edit"),
+  };
+
   switch (n.ref.kind) {
+    case ObjectKind.KindFolder:
+      switch (n.ref.folder) {
+        case FolderKind.FolderSecurity:
+          return [
+            {
+              label: t("sec.new"),
+              items: n.ref.database
+                ? [
+                    acc(t("sec.newUser"), "newUser"),
+                    acc(t("sec.newRole"), "newRole"),
+                  ]
+                : [acc(t("sec.newLogin"), "newLogin")],
+            },
+            SEPARATOR,
+            refreshItem,
+          ];
+        case FolderKind.FolderLogins:
+          return [acc(t("sec.newLogin"), "newLogin"), SEPARATOR, refreshItem];
+        case FolderKind.FolderUsers:
+          return [acc(t("sec.newUser"), "newUser"), SEPARATOR, refreshItem];
+        case FolderKind.FolderDatabaseRoles:
+          return [acc(t("sec.newRole"), "newRole"), SEPARATOR, refreshItem];
+      }
+      return [refreshItem];
+    case ObjectKind.KindLogin:
+      return [
+        acc(t("sec.newLogin"), "newLogin"),
+        SEPARATOR,
+        accountScript(t("sec.scriptLoginAs")),
+        SEPARATOR,
+        acc(t("sec.delete"), "delete"),
+        SEPARATOR,
+        refreshItem,
+        accountProps,
+      ];
+    case ObjectKind.KindUser:
+      return [
+        acc(t("sec.newUser"), "newUser"),
+        SEPARATOR,
+        accountScript(t("sec.scriptUserAs")),
+        SEPARATOR,
+        acc(t("sec.delete"), "delete"),
+        SEPARATOR,
+        refreshItem,
+        accountProps,
+      ];
+    case ObjectKind.KindRole:
+      return [
+        acc(t("sec.newRole"), "newRole"),
+        SEPARATOR,
+        accountScript(t("sec.scriptRoleAs")),
+        SEPARATOR,
+        acc(t("sec.delete"), "delete"),
+        SEPARATOR,
+        refreshItem,
+        accountProps,
+      ];
     case ObjectKind.KindServer:
       return [
         { label: t("term.newQuery"), onClick: () => a.newQuery(n) },

@@ -178,6 +178,21 @@ export const ObjectExplorer = forwardRef<
   };
   useCommands({ "explorer.refresh": () => refresh() });
 
+  /** 節點的上層（已載入的樹中找）；安全性對話框變更後重新整理所在的資料夾。 */
+  const parentOf = (n: TreeNode) => {
+    for (const [k, v] of loaded) if (v.children?.some((c) => c.key === n.key)) return rows.find((r) => r.key === k);
+    return undefined;
+  };
+  const menuActions: ExplorerActions = {
+    ...actions,
+    account: (n, mode) =>
+      actions.account(n, mode, () => {
+        // 新增：重新整理資料夾本身（從物件節點新增時是它的上層）；修改／刪除：重新整理上層
+        const target = mode.startsWith("new") && n.ref.kind === ObjectKind.KindFolder ? n : parentOf(n);
+        refresh(target ?? n);
+      }),
+  };
+
   const serverOf = (n: TreeNode) => servers.find((s) => s.id === n.serverId);
   const selectedNode = rows.find((r) => r.key === selected);
   useEffect(() => {
@@ -336,7 +351,7 @@ export const ObjectExplorer = forwardRef<
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          items={buildMenu(menu.node, t, actions, () => refresh(menu.node), serverOf(menu.node)?.driver !== "sqlite", serverOf(menu.node)?.readOnly)}
+          items={buildMenu(menu.node, t, menuActions, () => refresh(menu.node), serverOf(menu.node)?.driver !== "sqlite", serverOf(menu.node)?.readOnly)}
           onClose={() => {
             setMenu(undefined);
             list.current?.focus();

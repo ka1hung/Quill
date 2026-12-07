@@ -19,6 +19,10 @@ import { ExecProcDialog, type ExecArgs } from "../explorer/ExecProcDialog";
 import { FindValueDialog } from "../explorer/FindValueDialog";
 import { TaskDialog, type TaskKind } from "../explorer/TaskDialogs";
 import { StructureView } from "../explorer/StructureView";
+import {
+  AccountDialog,
+  type AccountDialogKind,
+} from "../explorer/SecurityDialogs";
 import { EditWindow } from "../edit/EditWindow";
 import { PropertiesPanel } from "../properties/PropertiesPanel";
 import { setProperties } from "../properties/store";
@@ -131,6 +135,18 @@ function Shell() {
     node: TreeNode;
     kind: TaskKind;
     local: boolean;
+  }>();
+  // 安全性：登入／使用者／資料庫角色對話框與刪除確認
+  const [account, setAccount] = useState<{
+    node: TreeNode;
+    kind: AccountDialogKind;
+    name: string;
+    readOnly: boolean;
+    done?: () => void;
+  }>();
+  const [dropAccount, setDropAccount] = useState<{
+    node: TreeNode;
+    done?: () => void;
   }>();
   const [execProc, setExecProc] = useState<{
     node: TreeNode;
@@ -635,6 +651,35 @@ function Shell() {
         )
         .catch((e) => setError(toUserError(e)));
     },
+    account: (n, mode, done) => {
+      if (mode === "delete") {
+        setDropAccount({ node: n, done });
+        return;
+      }
+      const kind: AccountDialogKind =
+        mode === "newLogin"
+          ? "login"
+          : mode === "newUser"
+            ? "user"
+            : mode === "newRole"
+              ? "role"
+              : n.ref.kind === ObjectKind.KindLogin
+                ? "login"
+                : n.ref.kind === ObjectKind.KindUser
+                  ? "user"
+                  : "role";
+      void ExplorerService.Servers()
+        .then((list) =>
+          setAccount({
+            node: n,
+            kind,
+            name: mode === "edit" ? (n.ref.name ?? "") : "",
+            readOnly: !!(list ?? []).find((x) => x.id === n.serverId)?.readOnly,
+            done,
+          }),
+        )
+        .catch((e) => setError(toUserError(e)));
+    },
     disconnect: (n) => void ExplorerService.Disconnect(n.serverId),
     register: (n) =>
       setRegisterFrom({
@@ -1029,6 +1074,66 @@ function Shell() {
           onError={setError}
           onClose={() => setTask(undefined)}
           onScript={(text) => void openFromExplorer(task.node, text)}
+        />
+      ) : null}
+      {account ? (
+        <AccountDialog
+          kind={account.kind}
+          serverId={account.node.serverId}
+          database={account.node.ref.database}
+          name={account.name}
+          readOnly={account.readOnly}
+          onScript={(text) => void openFromExplorer(account.node, text)}
+          onDone={() => account.done?.()}
+          onClose={() => setAccount(undefined)}
+        />
+      ) : null}
+      {dropAccount ? (
+        <ConfirmDialog
+          defaultNo
+          message={
+            dropAccount.node.ref.kind === ObjectKind.KindLogin
+              ? t("sec.confirmDropLogin", {
+                  name: dropAccount.node.ref.name ?? "",
+                })
+              : t(
+                  dropAccount.node.ref.kind === ObjectKind.KindUser
+                    ? "sec.confirmDropUser"
+                    : "sec.confirmDropRole",
+                  {
+                    name: dropAccount.node.ref.name ?? "",
+                    db: dropAccount.node.ref.database ?? "",
+                  },
+                )
+          }
+          detail={
+            dropAccount.node.ref.kind === ObjectKind.KindLogin
+              ? t("sec.dropLoginNote")
+              : undefined
+          }
+          onNo={() => setDropAccount(undefined)}
+          onYes={() => {
+            const { node: n, done } = dropAccount;
+            setDropAccount(undefined);
+            const r = n.ref;
+            const call =
+              r.kind === ObjectKind.KindLogin
+                ? ExplorerService.DropLogin(n.serverId, r.name ?? "")
+                : r.kind === ObjectKind.KindUser
+                  ? ExplorerService.DropUser(
+                      n.serverId,
+                      r.database ?? "",
+                      r.name ?? "",
+                    )
+                  : ExplorerService.DropRole(
+                      n.serverId,
+                      r.database ?? "",
+                      r.name ?? "",
+                    );
+            void call
+              .then(() => done?.())
+              .catch((e) => setError(toUserError(e)));
+          }}
         />
       ) : null}
       {findValue ? (

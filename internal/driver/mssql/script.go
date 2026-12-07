@@ -57,6 +57,10 @@ func objectTypeWord(k driver.ObjectKind) string {
 
 // Script 產生與 SSMS 相同格式的指令碼。
 func (s *Session) Script(ctx context.Context, obj driver.ObjectRef, kind driver.ScriptKind) (string, error) {
+	switch obj.Kind {
+	case driver.KindLogin, driver.KindUser, driver.KindRole:
+		return s.securityScript(ctx, obj, kind)
+	}
 	if obj.Database == "" {
 		db, err := s.CurrentDatabase(ctx)
 		if err != nil {
