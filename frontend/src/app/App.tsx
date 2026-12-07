@@ -585,11 +585,20 @@ function Shell() {
     newQuery: (n) => void openFromExplorer(n),
     script: (n, kind: ScriptKind, target) => {
       void ExplorerService.Script(n.serverId, n.ref, kind)
-        .then((text) =>
-          target === "clipboard"
-            ? Clipboard.SetText(text)
-            : openFromExplorer(n, text),
-        )
+        .then(async (text) => {
+          if (target === "clipboard") return Clipboard.SetText(text);
+          if (target === "window") return openFromExplorer(n, text);
+          // 檔案...：同 SSMS，存成 .sql（UTF-8 含 BOM）
+          const path = await Dialogs.SaveFile({
+            Title: t("file.saveTitle"),
+            Filename: `${n.ref.name || n.ref.database || "Script"}.sql`,
+            Filters: [
+              { DisplayName: t("file.filterSQL"), Pattern: "*.sql" },
+              { DisplayName: "*.*", Pattern: "*.*" },
+            ],
+          });
+          if (path) await AppService.WriteTextFile(path, text);
+        })
         .catch((e) => setError(toUserError(e)));
     },
     selectTop: (n) => {
@@ -933,7 +942,9 @@ function Shell() {
                   key={tab.model.id}
                   node={tab.structure}
                   active={tab.model.id === activeId}
-                  onScript={(text) => void openFromExplorer(tab.structure!, text)}
+                  onScript={(text) =>
+                    void openFromExplorer(tab.structure!, text)
+                  }
                   onError={setError}
                 />
               ) : tab.edit ? (

@@ -74,6 +74,18 @@ func run(t *testing.T, s *Session, sqlText string) *sink {
 	return out
 }
 
+// runOK 同 run，但伺服器回報任何錯誤訊息就失敗（用來確認產生的指令碼能實際執行）。
+func runOK(t *testing.T, s *Session, sqlText string) *sink {
+	t.Helper()
+	out := run(t, s, sqlText)
+	for _, m := range out.msgs {
+		if m.Kind == "error" {
+			t.Fatalf("執行 %q 失敗：%s", sqlText, m.Text)
+		}
+	}
+	return out
+}
+
 func TestIntegrationTypesAndMessages(t *testing.T) {
 	s := open(t, testConfig(t))
 	out := run(t, s, `
@@ -246,6 +258,52 @@ CREATE OR ALTER PROCEDURE dbo.p_add @a int, @b int, @sum int OUTPUT AS BEGIN SET
 	if err != nil || len(params) != 3 || !params[2].Output || params[0].Name != "@a" {
 		t.Errorf("params = %+v %v", params, err)
 	}
+	// SSMS「編寫為」其餘選項：產生的指令碼要能實際執行（範本先代入值）
+	coa, err := s.Script(ctx, proc, driver.ScriptCreateOrAlter)
+	if err != nil || !strings.Contains(strings.Join(strings.Fields(coa), " "), "CREATE OR ALTER PROCEDURE") {
+		t.Errorf("create or alter = %q %v", coa, err)
+	}
+	runOK(t, s, coa)
+	dc, err := s.Script(ctx, proc, driver.ScriptDropCreate)
+	if err != nil || strings.Count(dc, "USE [QuillTest]") != 1 || !strings.Contains(strings.Join(strings.Fields(dc), " "), "DROP PROCEDURE [dbo].[p_add] GO CREATE PROCEDURE") {
+		t.Errorf("drop and create = %q %v", dc, err)
+	}
+	runOK(t, s, dc)
+	exeTo, err := s.Script(ctx, proc, driver.ScriptExecuteTo)
+	if err != nil || !strings.Contains(exeTo, "EXECUTE @RC = [dbo].[p_add]") || !strings.Contains(exeTo, "@sum OUTPUT") {
+		t.Errorf("execute to = %q %v", exeTo, err)
+	}
+	runOK(t, s, exeTo)
+	upd, err := s.Script(ctx, tbl, driver.ScriptUpdate)
+	if err != nil || !strings.Contains(upd, "UPDATE [QuillTest].[dbo].[e]\n   SET [id] = <id, int,>") {
+		t.Errorf("update = %q %v", upd, err)
+	}
+	runOK(t, s, strings.NewReplacer("<id, int,>", "id", "<name, nvarchar(20),>", "name", "<n, int,>", "n", "<Search Conditions,,>", "1 = 0").Replace(upd))
+	del, err := s.Script(ctx, tbl, driver.ScriptDelete)
+	if err != nil || !strings.Contains(del, "DELETE FROM [QuillTest].[dbo].[e]") {
+		t.Errorf("delete = %q %v", del, err)
+	}
+	runOK(t, s, strings.ReplaceAll(del, "<Search Conditions,,>", "1 = 0"))
+	tdc, err := s.Script(ctx, tbl, driver.ScriptDropCreate)
+	if err != nil || !strings.Contains(tdc, "DROP TABLE [dbo].[e]") || !strings.Contains(tdc, "CREATE TABLE [dbo].[e]") {
+		t.Errorf("table drop and create = %q %v", tdc, err)
+	}
+	dbRef := driver.ObjectRef{Kind: driver.KindDatabase, Database: "QuillTest"}
+	dbc, err := s.Script(ctx, dbRef, driver.ScriptCreate)
+	if err != nil || !strings.Contains(dbc, "CREATE DATABASE [QuillTest]") || !strings.Contains(dbc, " ON  PRIMARY") ||
+		!strings.Contains(dbc, " LOG ON ") || !strings.Contains(dbc, " COLLATE ") {
+		t.Errorf("database create = %q %v", dbc, err)
+	}
+	// 換名稱與檔名後實際建立，確認語法正確，再刪除
+	tmp := strings.NewReplacer("[QuillTest]", "[QuillTest_ScriptCheck]", "QuillTest.mdf", "QuillTest_ScriptCheck.mdf",
+		"QuillTest_log.ldf", "QuillTest_ScriptCheck_log.ldf", "N'QuillTest'", "N'QuillTest_ScriptCheck'",
+		"N'QuillTest_log'", "N'QuillTest_ScriptCheck_log'").Replace(dbc)
+	runOK(t, s, tmp)
+	run(t, s, "USE master\nGO\nDROP DATABASE QuillTest_ScriptCheck\nGO\nUSE QuillTest")
+	if dd, _ := s.Script(ctx, dbRef, driver.ScriptDrop); !strings.Contains(dd, "DROP DATABASE [QuillTest]") {
+		t.Errorf("database drop = %q", dd)
+	}
+
 	exe, _ := s.Script(ctx, proc, driver.ScriptExecute)
 	out := &sink{}
 	if err := s.Execute(ctx, driver.Statement{Text: exe, StartLine: 1, Args: map[string]any{"@a": 2, "@b": 3}}, out); err != nil {

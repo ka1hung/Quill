@@ -145,6 +145,12 @@ const (
 	ScriptSelectTop ScriptKind = "selectTop" // 選取前 1000 個資料列
 	ScriptEditTop   ScriptKind = "editTop"   // 編輯前 200 個資料列
 	ScriptExecute   ScriptKind = "execute"   // 執行預存程序：輸入參數以 @名稱 參數化帶入
+	// 以下同 SSMS「編寫…的指令碼為」
+	ScriptCreateOrAlter ScriptKind = "createOrAlter" // CREATE OR ALTER 至（檢視、預存程序、函數、觸發程序）
+	ScriptDropCreate    ScriptKind = "dropCreate"    // DROP 和 CREATE 至
+	ScriptUpdate        ScriptKind = "update"        // UPDATE 至（範本參數 <欄位, 型別,>）
+	ScriptDelete        ScriptKind = "delete"        // DELETE 至
+	ScriptExecuteTo     ScriptKind = "executeTo"     // EXECUTE 至（預存程序呼叫範本）
 )
 
 // Parameter 是預存程序或函數的參數。

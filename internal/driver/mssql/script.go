@@ -64,7 +64,21 @@ func (s *Session) Script(ctx context.Context, obj driver.ObjectRef, kind driver.
 		}
 		obj.Database = db
 	}
+	if obj.Kind == driver.KindDatabase {
+		return s.databaseScript(ctx, obj.Database, kind)
+	}
 	use := "USE " + QuoteIdent(obj.Database) + "\nGO\n\n"
+	if kind == driver.ScriptDropCreate {
+		drop, err := s.Script(ctx, obj, driver.ScriptDrop)
+		if err != nil {
+			return "", err
+		}
+		create, err := s.Script(ctx, obj, driver.ScriptCreate)
+		if err != nil {
+			return "", err
+		}
+		return drop + "\n" + strings.TrimPrefix(create, use), nil
+	}
 	name := twoPart(obj)
 	if obj.Kind == driver.KindTrigger || obj.Kind == driver.KindIndex {
 		name = twoPart(driver.ObjectRef{Schema: obj.Schema, Name: obj.Name})
@@ -77,9 +91,9 @@ func (s *Session) Script(ctx context.Context, obj driver.ObjectRef, kind driver.
 		}
 		return use + "DROP " + objectTypeWord(obj.Kind) + " " + name + "\nGO\n", nil
 
-	case driver.ScriptCreate, driver.ScriptAlter:
+	case driver.ScriptCreate, driver.ScriptAlter, driver.ScriptCreateOrAlter:
 		if obj.Kind == driver.KindTable {
-			if kind == driver.ScriptAlter {
+			if kind != driver.ScriptCreate {
 				return "", driver.NewError(driver.CodeQuery, "資料表沒有 ALTER 指令碼。", "請使用 CREATE 指令碼或直接撰寫 ALTER TABLE。", nil)
 			}
 			info, err := s.describe(ctx, obj)
@@ -92,10 +106,54 @@ func (s *Session) Script(ctx context.Context, obj driver.ObjectRef, kind driver.
 		if err != nil {
 			return "", s.execErr(ctx, err, driver.Statement{StartLine: 1})
 		}
-		if kind == driver.ScriptAlter {
+		switch kind {
+		case driver.ScriptAlter:
 			def = createRe.ReplaceAllString(def, "${1}ALTER")
+		case driver.ScriptCreateOrAlter:
+			def = createRe.ReplaceAllString(def, "${1}CREATE OR ALTER")
 		}
 		return use + def + "\nGO\n", nil
+
+	case driver.ScriptUpdate, driver.ScriptDelete:
+		info, err := s.describe(ctx, obj)
+		if err != nil {
+			return "", s.execErr(ctx, err, driver.Statement{StartLine: 1})
+		}
+		three := QuoteIdent(obj.Database) + "." + name
+		if kind == driver.ScriptDelete {
+			return use + "DELETE FROM " + three + "\n      WHERE <Search Conditions,,>\nGO\n", nil
+		}
+		var sets []string
+		for _, c := range info.Columns {
+			if c.Identity || c.Computed || strings.EqualFold(c.Type, "timestamp") || strings.EqualFold(c.Type, "rowversion") {
+				continue
+			}
+			sets = append(sets, QuoteIdent(c.Name)+" = <"+c.Name+", "+c.Type+",>")
+		}
+		return use + "UPDATE " + three + "\n   SET " + strings.Join(sets, "\n      ,") + "\n WHERE <Search Conditions,,>\nGO\n", nil
+
+	case driver.ScriptExecuteTo:
+		params, err := s.Parameters(ctx, obj)
+		if err != nil {
+			return "", err
+		}
+		var b strings.Builder
+		b.WriteString(use + "DECLARE @RC int\n")
+		var args []string
+		for _, p := range params {
+			b.WriteString("DECLARE " + p.Name + " " + p.Type + "\n")
+			a := p.Name
+			if p.Output {
+				a += " OUTPUT"
+			}
+			args = append(args, a)
+		}
+		b.WriteString("\n-- TODO: 在此設定參數值。\n\nEXECUTE @RC = " + name)
+		if len(args) > 0 {
+			b.WriteString(" \n   " + strings.Join(args, "\n  ,"))
+		}
+		b.WriteString("\nGO\n")
+		return b.String(), nil
 
 	case driver.ScriptSelect, driver.ScriptSelectTop, driver.ScriptEditTop, driver.ScriptInsert:
 		info, err := s.describe(ctx, obj)
@@ -444,4 +502,103 @@ func queryRow(ctx context.Context, tx *sql.Tx, q string, args []any) (map[string
 	for rows.NextResultSet() {
 	}
 	return out, rows.Err()
+}
+
+// databaseScript 產生「編寫資料庫的指令碼為」CREATE／DROP／DROP 和 CREATE（同 SSMS 格式，含檔案與定序）。
+func (s *Session) databaseScript(ctx context.Context, db string, kind driver.ScriptKind) (string, error) {
+	const use = "USE [master]\nGO\n\n"
+	header := "/****** Object:  Database " + QuoteIdent(db) + " ******/\n"
+	drop := header + "DROP DATABASE " + QuoteIdent(db) + "\nGO\n"
+	switch kind {
+	case driver.ScriptDrop:
+		return use + drop, nil
+	case driver.ScriptCreate, driver.ScriptDropCreate:
+	default:
+		return "", driver.NewError(driver.CodeQuery, "資料庫不支援這種指令碼。", "", nil)
+	}
+	// 資料庫名稱只能以識別碼引用（目錄檢視前綴）；其餘以參數傳遞
+	rows, err := s.db.QueryContext(ctx, `SELECT df.name, df.physical_name, df.type, df.size, df.max_size, df.growth,
+		df.is_percent_growth, ISNULL(fg.name, N''), ISNULL(fg.is_default, 0)
+		FROM `+cat(db)+`database_files df LEFT JOIN `+cat(db)+`filegroups fg ON fg.data_space_id = df.data_space_id
+		WHERE df.type IN (0, 1) ORDER BY df.type, fg.data_space_id, df.file_id`)
+	if err != nil {
+		return "", s.execErr(ctx, err, driver.Statement{StartLine: 1})
+	}
+	defer rows.Close()
+	type file struct {
+		name, path, group string
+		typ               int
+		size, max, growth int64
+		percent, def      bool
+	}
+	var files []file
+	for rows.Next() {
+		var f file
+		if err := rows.Scan(&f.name, &f.path, &f.typ, &f.size, &f.max, &f.growth, &f.percent, &f.group, &f.def); err != nil {
+			return "", s.execErr(ctx, err, driver.Statement{StartLine: 1})
+		}
+		files = append(files, f)
+	}
+	if err := rows.Err(); err != nil {
+		return "", s.execErr(ctx, err, driver.Statement{StartLine: 1})
+	}
+	var collation sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(@p1, 'Collation'))`, db).Scan(&collation); err != nil {
+		return "", s.execErr(ctx, err, driver.Statement{StartLine: 1})
+	}
+	lit := func(v string) string { return "N'" + strings.ReplaceAll(v, "'", "''") + "'" }
+	spec := func(f file) string {
+		max := "UNLIMITED"
+		switch {
+		case f.max == 268435456 && f.typ == 1:
+			max = "2048GB"
+		case f.max >= 0:
+			max = fmt.Sprintf("%dKB", f.max*8)
+		}
+		growth := fmt.Sprintf("%dKB", f.growth*8)
+		if f.percent {
+			growth = fmt.Sprintf("%d%%", f.growth)
+		}
+		return fmt.Sprintf("( NAME = %s, FILENAME = %s , SIZE = %dKB , MAXSIZE = %s, FILEGROWTH = %s )",
+			lit(f.name), lit(f.path), f.size*8, max, growth)
+	}
+	var b strings.Builder
+	b.WriteString(use)
+	if kind == driver.ScriptDropCreate {
+		b.WriteString(drop + "\n")
+	}
+	b.WriteString(header + "CREATE DATABASE " + QuoteIdent(db) + "\n CONTAINMENT = NONE\n ON ")
+	group := ""
+	first := true
+	var logs []string
+	for _, f := range files {
+		if f.typ == 1 {
+			logs = append(logs, spec(f))
+			continue
+		}
+		if first || f.group != group {
+			if !first {
+				b.WriteString(", \n")
+			}
+			if f.group == "PRIMARY" || f.group == "" {
+				b.WriteString(" PRIMARY \n")
+			} else {
+				b.WriteString(" FILEGROUP " + QuoteIdent(f.group))
+				if f.def {
+					b.WriteString(" DEFAULT")
+				}
+				b.WriteString(" \n")
+			}
+			group, first = f.group, false
+		} else {
+			b.WriteString(",\n")
+		}
+		b.WriteString(spec(f))
+	}
+	b.WriteString("\n LOG ON \n" + strings.Join(logs, ",\n"))
+	if collation.Valid && collation.String != "" {
+		b.WriteString("\n COLLATE " + collation.String)
+	}
+	b.WriteString("\nGO\n")
+	return b.String(), nil
 }

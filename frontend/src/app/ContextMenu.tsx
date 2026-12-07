@@ -1,16 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCommands, useModal } from "../keymap/keymap";
 
-export interface MenuItem {
-  label: string;
-  onClick?: () => void;
-  items?: MenuItem[];
-  disabled?: boolean;
-  shortcut?: string;
-}
+import { SEPARATOR, type MenuItem } from "./menuItem";
 
-/** 分隔線 */
-export const SEPARATOR: MenuItem = { label: "-" };
+export { SEPARATOR, type MenuItem };
 
 /** 滑鼠停留多久自動展開／收合子選單（同 Windows 選單預設的 hover 延遲，略短）。 */
 const HOVER_DELAY = 250;

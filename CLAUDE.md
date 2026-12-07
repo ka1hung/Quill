@@ -41,7 +41,8 @@ Quill 是 SQLite + MSSQL 的跨平台（macOS + Windows）GUI 查詢工具，操
 
 ## 不要做
 
-- 其他資料庫（MySQL、PostgreSQL 等）、SSH 通道、排程備份、帳號權限管理、SQL Agent
+- 其他資料庫（MySQL、PostgreSQL 等）、SSH 通道、排程備份、SQL Agent
+  （帳號權限管理已於 2026-12-07 由使用者解除禁止，見 plan.md 階段 6）
 - 改變 SSMS 既有按鍵或行為的「改良」
 - 不確定 SSMS 實際行為時自行猜測：在 plan.md 最下方「待確認」列出問題，先做其他項目
 

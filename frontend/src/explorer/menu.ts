@@ -3,11 +3,11 @@ import {
   ScriptKind,
 } from "../../bindings/quill/internal/driver/models";
 import type { TFunction } from "../i18n";
-import { SEPARATOR, type MenuItem } from "../app/ContextMenu";
+import { SEPARATOR, type MenuItem } from "../app/menuItem";
 import type { TreeNode } from "./tree";
 import type { TaskKind } from "./TaskDialogs";
 
-export type ScriptTarget = "window" | "clipboard";
+export type ScriptTarget = "window" | "file" | "clipboard";
 
 /** 物件總管右鍵選單觸發的動作（由 App 實作：開新查詢視窗、剪貼簿等）。 */
 export interface ExplorerActions {
@@ -48,10 +48,19 @@ export function buildMenu(
         onClick: () => a.script(n, kind, "window"),
       },
       {
+        label: t("explorer.toFile"),
+        onClick: () => a.script(n, kind, "file"),
+      },
+      {
         label: t("explorer.toClipboard"),
         onClick: () => a.script(n, kind, "clipboard"),
       },
     ],
+  });
+  // SSMS 中不適用的項目顯示為停用（例如資料表的 ALTER 至）
+  const off = (kind: ScriptKind): MenuItem => ({
+    label: t(`explorer.script.${kind}` as "explorer.script.create"),
+    disabled: true,
   });
   const refreshItem: MenuItem = {
     label: t("explorer.refresh"),
@@ -63,7 +72,17 @@ export function buildMenu(
     onClick: () => a.properties(n),
     shortcut: "F4",
   };
-  const alter = supportsAlter ? [to(ScriptKind.ScriptAlter)] : [];
+  // SQLite 沒有 ALTER VIEW／CREATE OR ALTER
+  const alter = supportsAlter
+    ? [to(ScriptKind.ScriptAlter), to(ScriptKind.ScriptCreateOrAlter)]
+    : [];
+  // CREATE、ALTER、CREATE OR ALTER、DROP、DROP 和 CREATE（SSMS 順序）
+  const ddl = [
+    to(ScriptKind.ScriptCreate),
+    ...alter,
+    to(ScriptKind.ScriptDrop),
+    to(ScriptKind.ScriptDropCreate),
+  ];
 
   switch (n.ref.kind) {
     case ObjectKind.KindServer:
@@ -78,23 +97,53 @@ export function buildMenu(
     case ObjectKind.KindDatabase:
       return [
         { label: t("term.newQuery"), onClick: () => a.newQuery(n) },
+        ...(supportsAlter
+          ? [
+              {
+                label: t("explorer.scriptDbAs"),
+                items: [
+                  to(ScriptKind.ScriptCreate),
+                  to(ScriptKind.ScriptDrop),
+                  to(ScriptKind.ScriptDropCreate),
+                ],
+              },
+            ]
+          : []),
         { label: t("findValue.menu"), onClick: () => a.findValue(n) },
         SEPARATOR,
         {
           // 唯讀連線只開放備份、匯出資料、產生指令碼（Go 端也會擋寫入）
           label: t("term.tasks"),
           items: [
-            { label: t("term.backUp") + "...", onClick: () => a.task(n, "backup") },
+            {
+              label: t("term.backUp") + "...",
+              onClick: () => a.task(n, "backup"),
+            },
             {
               label: t("term.restore"),
               disabled: readOnly,
-              items: [{ label: t("task.restoreDb"), onClick: () => a.task(n, "restore") }],
+              items: [
+                {
+                  label: t("task.restoreDb"),
+                  onClick: () => a.task(n, "restore"),
+                },
+              ],
             },
             SEPARATOR,
-            { label: t("term.generateScripts") + "...", onClick: () => a.task(n, "scripts") },
+            {
+              label: t("term.generateScripts") + "...",
+              onClick: () => a.task(n, "scripts"),
+            },
             SEPARATOR,
-            { label: t("term.importData") + "...", disabled: readOnly, onClick: () => a.task(n, "import") },
-            { label: t("term.exportData") + "...", onClick: () => a.task(n, "export") },
+            {
+              label: t("term.importData") + "...",
+              disabled: readOnly,
+              onClick: () => a.task(n, "import"),
+            },
+            {
+              label: t("term.exportData") + "...",
+              onClick: () => a.task(n, "export"),
+            },
           ],
         },
         SEPARATOR,
@@ -110,10 +159,16 @@ export function buildMenu(
           label: t("term.scriptTableAs"),
           items: [
             to(ScriptKind.ScriptCreate),
+            off(ScriptKind.ScriptAlter),
             to(ScriptKind.ScriptDrop),
+            to(ScriptKind.ScriptDropCreate),
             SEPARATOR,
             to(ScriptKind.ScriptSelect),
             to(ScriptKind.ScriptInsert),
+            to(ScriptKind.ScriptUpdate),
+            to(ScriptKind.ScriptDelete),
+            SEPARATOR,
+            off(ScriptKind.ScriptExecuteTo),
           ],
         },
         SEPARATOR,
@@ -127,11 +182,12 @@ export function buildMenu(
         {
           label: t("explorer.scriptViewAs"),
           items: [
-            to(ScriptKind.ScriptCreate),
-            ...alter,
-            to(ScriptKind.ScriptDrop),
+            ...ddl,
             SEPARATOR,
             to(ScriptKind.ScriptSelect),
+            to(ScriptKind.ScriptInsert),
+            to(ScriptKind.ScriptUpdate),
+            to(ScriptKind.ScriptDelete),
           ],
         },
         SEPARATOR,
@@ -150,11 +206,7 @@ export function buildMenu(
         },
         {
           label: t("explorer.scriptProcAs"),
-          items: [
-            to(ScriptKind.ScriptCreate),
-            ...alter,
-            to(ScriptKind.ScriptDrop),
-          ],
+          items: [...ddl, SEPARATOR, to(ScriptKind.ScriptExecuteTo)],
         },
         SEPARATOR,
         refreshItem,
@@ -168,11 +220,7 @@ export function buildMenu(
         },
         {
           label: t("explorer.scriptFuncAs"),
-          items: [
-            to(ScriptKind.ScriptCreate),
-            ...alter,
-            to(ScriptKind.ScriptDrop),
-          ],
+          items: ddl,
         },
         SEPARATOR,
         refreshItem,
@@ -183,7 +231,11 @@ export function buildMenu(
       return [
         {
           label: t("explorer.scriptAs"),
-          items: [to(ScriptKind.ScriptCreate), to(ScriptKind.ScriptDrop)],
+          items: [
+            to(ScriptKind.ScriptCreate),
+            to(ScriptKind.ScriptDrop),
+            to(ScriptKind.ScriptDropCreate),
+          ],
         },
         SEPARATOR,
         refreshItem,

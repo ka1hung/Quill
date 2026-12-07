@@ -650,6 +650,32 @@ export enum ScriptKind {
      * 執行預存程序：輸入參數以 @名稱 參數化帶入
      */
     ScriptExecute = "execute",
+
+    /**
+     * 以下同 SSMS「編寫…的指令碼為」
+     * CREATE OR ALTER 至（檢視、預存程序、函數、觸發程序）
+     */
+    ScriptCreateOrAlter = "createOrAlter",
+
+    /**
+     * DROP 和 CREATE 至
+     */
+    ScriptDropCreate = "dropCreate",
+
+    /**
+     * UPDATE 至（範本參數 <欄位, 型別,>）
+     */
+    ScriptUpdate = "update",
+
+    /**
+     * DELETE 至
+     */
+    ScriptDelete = "delete",
+
+    /**
+     * EXECUTE 至（預存程序呼叫範本）
+     */
+    ScriptExecuteTo = "executeTo",
 };
 
 /**

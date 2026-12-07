@@ -109,3 +109,33 @@ func TestNamedArgs(t *testing.T) {
 		t.Errorf("rows = %v err = %v", sink.rows, err)
 	}
 }
+
+func TestScriptAsTemplates(t *testing.T) {
+	s := open(t, newDB(t, `CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT, v REAL);
+		CREATE VIEW vt AS SELECT id FROM t;`), false)
+	defer s.Close()
+	ctx := context.Background()
+	tbl := driver.ObjectRef{Kind: driver.KindTable, Name: "t"}
+	upd, err := s.Script(ctx, tbl, driver.ScriptUpdate)
+	if err != nil || !strings.Contains(upd, "UPDATE \"t\"\n   SET \"id\" = <id, INTEGER,>\n      ,\"name\" = <name, TEXT,>") {
+		t.Fatalf("update = %q %v", upd, err)
+	}
+	del, err := s.Script(ctx, tbl, driver.ScriptDelete)
+	if err != nil || del != "DELETE FROM \"t\"\n      WHERE <Search Conditions,,>;\n" {
+		t.Fatalf("delete = %q %v", del, err)
+	}
+	// 代入範本參數後可執行
+	exec(t, s, strings.NewReplacer("<id, INTEGER,>", "id", "<name, TEXT,>", "name", "<v, REAL,>", "v", "<Search Conditions,,>", "1 = 0").Replace(upd))
+	exec(t, s, strings.ReplaceAll(del, "<Search Conditions,,>", "1 = 0"))
+	view := driver.ObjectRef{Kind: driver.KindView, Name: "vt"}
+	dc, err := s.Script(ctx, view, driver.ScriptDropCreate)
+	if err != nil || dc != "DROP VIEW \"vt\";\n\nCREATE VIEW vt AS SELECT id FROM t;\n" {
+		t.Fatalf("drop and create = %q %v", dc, err)
+	}
+	if _, err := exec(t, s, dc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Script(ctx, view, driver.ScriptCreateOrAlter); err == nil {
+		t.Fatal("SQLite 不應支援 CREATE OR ALTER")
+	}
+}

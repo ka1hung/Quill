@@ -21,6 +21,34 @@ func qualified(r driver.ObjectRef, name string) string {
 func (s *Session) Script(ctx context.Context, obj driver.ObjectRef, kind driver.ScriptKind) (string, error) {
 	name := qualified(obj, obj.Name)
 	switch kind {
+	case driver.ScriptDropCreate:
+		drop, err := s.Script(ctx, obj, driver.ScriptDrop)
+		if err != nil {
+			return "", err
+		}
+		create, err := s.Script(ctx, obj, driver.ScriptCreate)
+		if err != nil {
+			return "", err
+		}
+		return drop + "\n" + create, nil
+
+	case driver.ScriptUpdate, driver.ScriptDelete:
+		if kind == driver.ScriptDelete {
+			return "DELETE FROM " + name + "\n      WHERE <Search Conditions,,>;\n", nil
+		}
+		info, err := s.describe(ctx, obj)
+		if err != nil {
+			return "", wrapErr(err)
+		}
+		var sets []string
+		for _, c := range info.Columns {
+			if c.Computed {
+				continue
+			}
+			sets = append(sets, quoteIdent(c.Name)+" = <"+c.Name+", "+c.Type+",>")
+		}
+		return "UPDATE " + name + "\n   SET " + strings.Join(sets, "\n      ,") + "\n WHERE <Search Conditions,,>;\n", nil
+
 	case driver.ScriptDrop:
 		word := map[driver.ObjectKind]string{driver.KindView: "VIEW", driver.KindIndex: "INDEX", driver.KindTrigger: "TRIGGER"}[obj.Kind]
 		if word == "" {
