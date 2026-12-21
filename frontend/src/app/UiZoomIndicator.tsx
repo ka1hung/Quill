@@ -19,7 +19,7 @@ export function UiZoomIndicator() {
 
   if (!visible) return null;
   return (
-    <div className="pointer-events-none fixed right-3 bottom-8 z-50 rounded border border-border bg-chrome px-3 py-1 tabular-nums shadow" role="status">
+    <div className="pointer-events-none fixed top-12 left-1/2 z-50 -translate-x-1/2 rounded border border-border bg-chrome px-3 py-1 tabular-nums shadow" role="status">
       {zoom}%
     </div>
   );

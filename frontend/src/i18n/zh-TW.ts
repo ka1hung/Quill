@@ -136,6 +136,7 @@ const zhTW = {
   "update.failed": "無法檢查更新",
   "undo.undo": "復原",
   "undo.tabClosed": "已關閉「{name}」",
+  "undo.tabsClosed": "已關閉 {n} 個查詢視窗",
   "undo.connectionDeleted": "已刪除連線「{name}」",
   "undo.historyCleared": "已清除查詢歷史",
   "cmd.editor.zoomIn": "放大",

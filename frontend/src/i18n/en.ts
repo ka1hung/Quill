@@ -135,6 +135,7 @@ const en: Messages = {
   "update.failed": "Couldn't check for updates",
   "undo.undo": "Undo",
   "undo.tabClosed": "Closed \"{name}\"",
+  "undo.tabsClosed": "Closed {n} query windows",
   "undo.connectionDeleted": "Deleted connection \"{name}\"",
   "undo.historyCleared": "Query history cleared",
   "cmd.editor.zoomIn": "Zoom In",

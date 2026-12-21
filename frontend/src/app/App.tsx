@@ -255,43 +255,71 @@ function Shell() {
 
   /**
    * 關閉分頁：畫面立即移除，連線與自動保存的內容 5 秒後才釋放；期間按「復原」放回原位
-   * （連線、結果與編輯器內容都保留）。
+   * （連線、結果與編輯器內容都保留）。一次關閉多個（關閉所有文件）只出現一個提示，一次復原全部。
    */
   const closeNow = useCallback(
-    (tab: Tab) => {
-      const id = tab.model.id;
-      tab.model.cancel();
-      const text = tab.model.textSource?.();
-      const index = tabsRef.current.findIndex((x) => x.model.id === id);
+    (closing: Tab[]) => {
+      if (closing.length === 0) return;
+      const ids = new Set(closing.map((tab) => tab.model.id));
+      const saved = closing.map((tab) => {
+        tab.model.cancel();
+        return {
+          tab,
+          text: tab.model.textSource?.(),
+          index: tabsRef.current.findIndex((x) => x.model.id === tab.model.id),
+        };
+      });
       setTabs((prev) => {
-        const next = prev.filter((x) => x.model.id !== id);
+        const next = prev.filter((x) => !ids.has(x.model.id));
         setActiveId((cur) =>
-          cur === id ? next[next.length - 1]?.model.id : cur,
+          cur && ids.has(cur) ? next[next.length - 1]?.model.id : cur,
         );
         return next;
       });
+      const first = closing[0];
       deferDestructive(
-        t("undo.tabClosed", {
-          name: tabName(tab, t("tab.untitled", { n: tab.model.number })),
-        }),
+        closing.length === 1
+          ? t("undo.tabClosed", {
+              name: tabName(first, t("tab.untitled", { n: first.model.number })),
+            })
+          : t("undo.tabsClosed", { n: closing.length }),
         () => {
-          tab.model.discardDraft();
-          tab.model.dispose();
-          unregisterModel(tab.model);
+          for (const { tab } of saved) {
+            tab.model.discardDraft();
+            tab.model.dispose();
+            unregisterModel(tab.model);
+          }
         },
         () => {
-          const restored: Tab = {
-            ...tab,
-            initialText: text ?? tab.initialText,
-          };
           setTabs((prev) => {
             const next = [...prev];
-            next.splice(Math.min(Math.max(index, 0), next.length), 0, restored);
+            // 依原本位置由前往後插回
+            for (const { tab, text, index } of [...saved].sort((a, b) => a.index - b.index)) {
+              const restored: Tab = { ...tab, initialText: text ?? tab.initialText };
+              next.splice(Math.min(Math.max(index, 0), next.length), 0, restored);
+            }
             return next;
           });
-          setActiveId(id);
+          setActiveId(first.model.id);
         },
       );
+    },
+    [t],
+  );
+
+  /** 儲存查詢視窗（未命名時開「另存新檔」）。回傳 false 表示使用者取消或失敗。 */
+  const saveForClose = useCallback(
+    async (tab: Tab): Promise<boolean> => {
+      try {
+        return await tab.model.save(
+          t("file.saveTitle"),
+          t("tab.untitled", { n: tab.model.number }),
+          t("file.filterSQL"),
+        );
+      } catch (e) {
+        setError(toUserError(e));
+        return false;
+      }
     },
     [t],
   );
@@ -313,27 +341,13 @@ function Shell() {
             tabName(tab, t("tab.untitled", { n: tab.model.number })),
           );
           if (r === "cancel") return false;
-          if (r === "yes") {
-            try {
-              if (
-                !(await tab.model.save(
-                  t("file.saveTitle"),
-                  t("tab.untitled", { n: tab.model.number }),
-                  t("file.filterSQL"),
-                ))
-              )
-                return false;
-            } catch (e) {
-              setError(toUserError(e));
-              return false;
-            }
-          }
+          if (r === "yes" && !(await saveForClose(tab))) return false;
         }
       }
-      closeNow(tab);
+      closeNow([tab]);
       return true;
     },
-    [ask, closeNow, settleTransactions, t],
+    [ask, closeNow, saveForClose, settleTransactions, t],
   );
 
   // 關閉主視窗：逐一處理有未認可交易的查詢視窗，全部確認後才結束（內容已自動保存，下次開啟還原）
@@ -614,19 +628,39 @@ function Shell() {
   }, []);
 
   /**
-   * 「關閉所有文件」／「全部關閉但保留此項」：逐一關閉（每個未儲存的都會詢問），
-   * 按「取消」就停下來，其餘保持開啟（同 Visual Studio 殼層的行為）。
+   * 「關閉所有文件」／「全部關閉但保留此項」（同 SSMS）：未認可的交易逐一確認後，
+   * 所有未儲存的視窗列在同一個「要儲存對下列項目的變更嗎？」（是＝全部儲存、否＝全部不存、取消＝都不關），
+   * 不必一個一個按。
    */
   const closeMany = useCallback(
     async (keep?: string) => {
       if (keep !== DETAILS_ID) closeDetails();
-      for (const tab of [...tabsRef.current]) {
-        if (tab.model.id === keep) continue;
-        if (!(await closeTab(tab.model.id))) return;
+      const targets = tabsRef.current.filter((tab) => tab.model.id !== keep);
+      for (const tab of targets) {
+        if (!(await settleTransactions(tab))) return;
       }
+      const dirty = targets.filter(
+        (tab) => !tab.edit && tab.model.getSnapshot().dirty,
+      );
+      if (dirty.length) {
+        const r = await ask(
+          t("file.saveChanges"),
+          dirty
+            .map((tab) => tabName(tab, t("tab.untitled", { n: tab.model.number })))
+            .join("\n"),
+        );
+        if (r === "cancel") return;
+        if (r === "yes") {
+          for (const tab of dirty) {
+            setActiveId(tab.model.id);
+            if (!(await saveForClose(tab))) return;
+          }
+        }
+      }
+      closeNow(targets);
       if (keep) setActiveId(keep);
     },
-    [closeTab, closeDetails],
+    [ask, closeDetails, closeNow, saveForClose, settleTransactions, t],
   );
 
   const explorerActions: ExplorerActions = {
