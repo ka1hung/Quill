@@ -65,6 +65,14 @@ export function RevealFile(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * SetZoom 設定整個視窗的介面縮放（物件總管、結果方格、選單等一起放大縮小；1 = 100%）。
+ * 與查詢編輯器自己的縮放（Ctrl+滾輪）各自獨立。
+ */
+export function SetZoom(factor: number): $CancellablePromise<void> {
+    return $Call.ByID(1316955175, factor);
+}
+
+/**
  * TakePendingFiles 由前端啟動完成後呼叫，取回啟動前收到的檔案；之後的檔案改以事件送達。
  */
 export function TakePendingFiles(): $CancellablePromise<string[] | null> {

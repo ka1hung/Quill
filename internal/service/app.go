@@ -37,6 +37,8 @@ type AppService struct {
 	QuitFunc func() `json:"-"`
 	// RevealFunc 在檔案總管／Finder 顯示檔案（main 中設定，service 不直接相依 Wails 視窗層）。
 	RevealFunc func(path string) error `json:"-"`
+	// ZoomFunc 設定整個視窗的介面縮放（main 中設定；各平台實作不同）。
+	ZoomFunc func(factor float64) `json:"-"`
 
 	mu      sync.Mutex
 	ready   bool     // 前端已呼叫 TakePendingFiles
@@ -53,6 +55,28 @@ const EventCloseRequested = "app:close-requested"
 func (a *AppService) ConfirmQuit() {
 	if a.QuitFunc != nil {
 		a.QuitFunc()
+	}
+}
+
+// 介面縮放範圍（1 = 100%）。
+const (
+	MinZoom = 0.5
+	MaxZoom = 3.0
+)
+
+// ClampZoom 把縮放比例限制在 MinZoom～MaxZoom；無效值視為 100%。
+func ClampZoom(factor float64) float64 {
+	if factor != factor || factor <= 0 { // NaN 或非正數
+		return 1
+	}
+	return min(MaxZoom, max(MinZoom, factor))
+}
+
+// SetZoom 設定整個視窗的介面縮放（物件總管、結果方格、選單等一起放大縮小；1 = 100%）。
+// 與查詢編輯器自己的縮放（Ctrl+滾輪）各自獨立。
+func (a *AppService) SetZoom(factor float64) {
+	if a.ZoomFunc != nil {
+		a.ZoomFunc(ClampZoom(factor))
 	}
 }
 

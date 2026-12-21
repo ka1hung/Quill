@@ -57,6 +57,8 @@ import { Toolbar } from "./Toolbar";
 import { StatusBar } from "./StatusBar";
 import { ErrorDialog } from "./ErrorDialog";
 import { syncHistorySettings } from "./settings";
+import { getUiZoom, nextUiZoom, restoreUiZoom, setUiZoom } from "./uiZoom";
+import { UiZoomIndicator } from "./UiZoomIndicator";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { UndoToast } from "./UndoToast";
 import { UpdateNotice } from "./UpdateNotice";
@@ -774,6 +776,9 @@ function Shell() {
     "query.new": () => void newQuery(),
     "palette.open": () => setShowPalette(true),
     "view.history": () => setShowHistory(true),
+    "view.zoomIn": () => setUiZoom(nextUiZoom(getUiZoom(), 1)),
+    "view.zoomOut": () => setUiZoom(nextUiZoom(getUiZoom(), -1)),
+    "view.zoomReset": () => setUiZoom(100),
     "view.registeredServers": () => setShowRegistered((v) => !v),
     "view.templateExplorer": () => setShowTemplates((v) => !v),
     "view.queryButtons": () => setShowPacks((v) => !v),
@@ -817,9 +822,18 @@ function Shell() {
     const uninstall = installKeymap();
     installQueryEvents();
     syncHistorySettings();
-    // Ctrl／Cmd + 滾輪只縮放編輯器字型；其他地方不讓 WebView 整頁縮放
+    restoreUiZoom();
+    // Ctrl／Cmd + 滾輪：在查詢編輯器內只縮放編輯器字型（編輯器已處理並 preventDefault）；
+    // 其他地方（物件總管、結果方格…）縮放整個介面，不交給 WebView 自己的整頁縮放。
+    // 觸控板捏合會連續送出大量事件，限制每 150ms 最多一級。
+    let lastWheelZoom = 0;
     const noPageZoom = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) e.preventDefault();
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const handled = e.defaultPrevented;
+      e.preventDefault();
+      if (handled || e.deltaY === 0 || e.timeStamp - lastWheelZoom < 150) return;
+      lastWheelZoom = e.timeStamp;
+      setUiZoom(nextUiZoom(getUiZoom(), e.deltaY < 0 ? 1 : -1));
     };
     window.addEventListener("wheel", noPageZoom, { passive: false });
     const off = Events.On(
@@ -1172,6 +1186,7 @@ function Shell() {
       <UndoToast />
       <UpdateNotice />
       <StatusBar snap={activeSnap} />
+      <UiZoomIndicator />
       {task ? (
         <TaskDialog
           kind={task.kind}

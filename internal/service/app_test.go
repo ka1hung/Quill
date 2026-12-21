@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -72,5 +73,24 @@ func TestWriteTextFile(t *testing.T) {
 	}
 	if err := a.WriteTextFile(context.Background(), filepath.Join(p, "x", "y.sql"), "x"); err == nil {
 		t.Fatal("want error for bad path")
+	}
+}
+
+func TestSetZoomClamps(t *testing.T) {
+	var got []float64
+	a := NewAppService(nil)
+	a.SetZoom(1.25) // ZoomFunc 未設定時不應 panic
+	a.ZoomFunc = func(f float64) { got = append(got, f) }
+	for _, f := range []float64{1.25, 0.1, 10, 0, -1, math.NaN()} {
+		a.SetZoom(f)
+	}
+	want := []float64{1.25, MinZoom, MaxZoom, 1, 1, 1}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
 	}
 }

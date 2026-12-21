@@ -125,6 +125,7 @@ func main() {
 	// 關閉主視窗：先交給前端確認（未認可的交易），確認後才真正結束
 	var allowClose atomic.Bool
 	appSvc.RevealFunc = func(path string) error { return app.Env.OpenFileManager(path, true) }
+	appSvc.ZoomFunc = func(factor float64) { setPageZoom(win, factor) }
 	appSvc.QuitFunc = func() {
 		allowClose.Store(true)
 		app.Quit()
