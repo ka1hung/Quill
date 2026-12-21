@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectKind, FolderKind } from "../../bindings/quill/internal/driver/models";
 import { translate, type TFunction } from "../i18n";
-import { dragText, nodeLabel, type TreeNode } from "./tree";
+import { dragText, newServerIds, nodeLabel, type TreeNode } from "./tree";
 
 const t: TFunction = (k, p) => translate("zh-TW", k, p);
 const node = (n: Partial<TreeNode>): TreeNode => ({ key: "k", serverId: "s", ref: {}, label: "", hasChildren: false, depth: 0, ...n });
@@ -31,5 +31,15 @@ describe("dragText", () => {
     const cols = [n({ kind: ObjectKind.KindColumn, name: "Id" }), n({ kind: ObjectKind.KindColumn, name: "Name" })];
     expect(dragText(n({ kind: ObjectKind.KindFolder, folder: FolderKind.FolderColumns }), cols)).toBe("[Id], [Name]");
     expect(dragText(n({ kind: ObjectKind.KindFolder, folder: FolderKind.FolderTables }))).toBeUndefined();
+  });
+});
+
+describe("newServerIds", () => {
+  it("只展開新加入的伺服器，已存在（可能已被收合）的不動", () => {
+    // 開「選取前 1000 個資料列」時後端會重送整份清單：a、b 已存在，不可被重新展開
+    expect(newServerIds(new Set(["a", "b"]), [{ id: "a" }, { id: "b" }])).toEqual([]);
+    expect(newServerIds(new Set(["a"]), [{ id: "a" }, { id: "c" }])).toEqual(["c"]);
+    // 中斷連線後再連回來算新加入
+    expect(newServerIds(new Set([]), [{ id: "a" }])).toEqual(["a"]);
   });
 });

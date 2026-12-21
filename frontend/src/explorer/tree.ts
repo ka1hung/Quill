@@ -66,3 +66,11 @@ export function dragText(n: TreeNode, children?: TreeNode[]): string | undefined
   }
   return n.label;
 }
+
+/**
+ * 伺服器清單更新時，哪些伺服器是新加入的（要自動展開）。
+ * 已在清單中的伺服器維持使用者目前的展開／收合狀態。
+ */
+export function newServerIds(known: ReadonlySet<string>, next: readonly Pick<ServerNode, "id">[]): string[] {
+  return next.map((s) => s.id).filter((id) => !known.has(id));
+}

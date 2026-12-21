@@ -6,7 +6,7 @@ import { FolderKind, ObjectKind, type $Object as DbObject, type ObjectRef } from
 import { useI18n } from "../i18n";
 import { useCommands } from "../keymap/keymap";
 import { toUserError, type UserError } from "../app/errors";
-import { dragText, nodeLabel, type TreeNode } from "./tree";
+import { dragText, newServerIds, nodeLabel, type TreeNode } from "./tree";
 import { NodeIcon } from "./NodeIcon";
 import { ContextMenu } from "../app/ContextMenu";
 import { buildMenu, type ExplorerActions } from "./menu";
@@ -72,16 +72,21 @@ export const ObjectExplorer = forwardRef<
   const list = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number }>();
 
+  // 已出現在物件總管的伺服器；只有「新加入」的才自動展開
+  const knownServers = useRef(new Set<string>());
   useEffect(() => {
-    void ExplorerService.Servers().then((s) => setServers(s ?? []));
+    void ExplorerService.Servers().then((s) => {
+      for (const x of s ?? []) knownServers.current.add(x.id);
+      setServers(s ?? []);
+    });
     return Events.On("explorer:servers", (e) => {
       const next: ServerNode[] = e.data.servers ?? [];
       setServers(next);
-      // 新加入的伺服器自動展開（同 SSMS 連線後的樣子）
-      setExpanded((prev) => {
-        const add = next.map((s) => keyOf(s.id, {})).filter((k) => !prev.has(k));
-        return add.length ? new Set([...prev, ...add]) : prev;
-      });
+      // 新加入的伺服器自動展開（同 SSMS 連線後的樣子）。開查詢視窗（例如「選取前 1000 個資料列」）
+      // 也會送出這個事件，已在清單中的伺服器不可再展開，否則使用者收合的伺服器會全部被打開。
+      const add = newServerIds(knownServers.current, next).map((id) => keyOf(id, {}));
+      knownServers.current = new Set(next.map((s) => s.id));
+      if (add.length) setExpanded((prev) => new Set([...prev, ...add]));
     });
   }, []);
 
