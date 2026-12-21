@@ -1,7 +1,16 @@
 name: Release
 
+# 發佈方式（擇一）：
+# 1. 改版本號（build/config.yml 的 info.version 與其他建置檔）並推送到 main：
+#    若該版本的標籤 v<版本> 還不存在，自動建置並建立標籤與 Release。
+# 2. 手動推送 v* 標籤（舊做法，仍可用）。
+# 由 GITHUB_TOKEN 建立的標籤不會再次觸發本流程，不會重複發佈。
 on:
   push:
+    branches: [main]
+    paths:
+      - build/config.yml
+      - .github/workflows/release.yml
     tags: ["v*"]
 
 permissions:
@@ -11,12 +20,44 @@ env:
   # CGO_ENABLED=0 由 build/*/Taskfile.yml 強制設定
   WAILS_VERSION: v3.1.0
   # 自動更新檢查：版本號與 GitHub repo 由 ldflags 注入（build/*/Taskfile.yml）
-  QUILL_VERSION: ${{ github.ref_name }}
   QUILL_REPO: ${{ github.repository }}
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: 決定版本與是否發佈
+        shell: bash
+        run: |
+          ver=$(sed -nE 's/^  version: "([^"]+)".*/\1/p' build/config.yml)
+          if [ -z "$ver" ]; then echo "::error::build/config.yml 找不到 info.version"; exit 1; fi
+          # 各建置檔的版本號必須一致（Info.plist、Windows 檔案資訊、安裝檔）
+          for f in build/darwin/Info.plist build/windows/info.json build/windows/nsis/wails_tools.nsh build/windows/wails.exe.manifest; do
+            grep -q "$ver" "$f" || { echo "::error file=$f::版本號不是 $ver，請一起更新"; exit 1; }
+          done
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            [ "$GITHUB_REF_NAME" = "v$ver" ] || { echo "::error::標籤 $GITHUB_REF_NAME 與 build/config.yml 的版本 $ver 不符"; exit 1; }
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$ver" >/dev/null; then
+            echo "v$ver 已發佈過，略過"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   macos:
+    needs: version
+    if: needs.version.outputs.release == 'true'
     runs-on: macos-latest
+    env:
+      QUILL_VERSION: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -36,14 +77,18 @@ jobs:
       - name: 整理產物
         run: |
           mkdir -p dist
-          cp bin/*.dmg "dist/Quill-${GITHUB_REF_NAME}-macos-universal.dmg"
+          cp bin/*.dmg "dist/Quill-${QUILL_VERSION}-macos-universal.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: macos
           path: dist/*
 
   windows:
+    needs: version
+    if: needs.version.outputs.release == 'true'
     runs-on: windows-latest
+    env:
+      QUILL_VERSION: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -67,15 +112,15 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp bin/Quill.exe "dist/Quill-${GITHUB_REF_NAME}-windows-x64-portable.exe"
-          cp bin/Quill-amd64-installer.exe "dist/Quill-${GITHUB_REF_NAME}-windows-x64-setup.exe"
+          cp bin/Quill.exe "dist/Quill-${QUILL_VERSION}-windows-x64-portable.exe"
+          cp bin/Quill-amd64-installer.exe "dist/Quill-${QUILL_VERSION}-windows-x64-setup.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: dist/*
 
   release:
-    needs: [macos, windows]
+    needs: [version, macos, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -84,6 +129,8 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: dist/*
           generate_release_notes: true
           body: |
