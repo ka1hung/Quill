@@ -231,7 +231,7 @@ type ResultSink interface {
 | 方格連同標頭一起複製 | Ctrl+Shift+C | Cmd+Shift+C |
 | 關閉查詢視窗 | Ctrl+F4 | Cmd+W |
 | 指令面板（加值） | Ctrl+Q | Cmd+Shift+P |
-| 放大／縮小／重設介面（加值） | Ctrl+Alt+=／Ctrl+Alt+-／Ctrl+Alt+0 | Cmd+=／Cmd+-／Cmd+0 |
+| 放大／縮小／重設介面（加值） | Ctrl+=／Ctrl+-／Ctrl+0（Ctrl+- 取代 SSMS 的「向後巡覽」，使用者決定；結果編輯方格內 Ctrl+0 仍是設為 NULL） | Cmd+=／Cmd+-／Cmd+0 |
 | 只執行游標所在語句（加值） | Ctrl+Shift+E | Cmd+Shift+E |
 | 估計／實際執行計畫（P2） | Ctrl+L／Ctrl+M | Cmd+L／Ctrl+M |
 
@@ -282,4 +282,3 @@ type ResultSink interface {
 14. 關閉程式：SSMS 會對每個未存檔的視窗問「要儲存對下列項目的變更嗎？」；目前因所有查詢視窗會自動保存並在下次開啟時還原，結束時只詢問未認可的交易，不問存檔。是否需要照 SSMS 也詢問？
 15. 唯讀連線（MSSQL）：EXEC 只放行 sp_help、sp_who 等唯讀系統程序；一般預存程序一律擋下（無法得知是否會寫入）。是否可接受？
 16. 資料表「設計」：SSMS 開啟可編輯的資料表設計工具；Quill 目前是唯讀的表結構檢視（資料行、索引、外鍵、觸發程序），修改要編寫 CREATE 指令碼。是否需要做成可編輯（產生 ALTER TABLE 並預覽後執行）？
-17. 介面縮放（加值）：SSMS 只有編輯器與結果的縮放，沒有整個介面的縮放。Windows 上沒有用瀏覽器慣用的 Ctrl+=／Ctrl+-，因為 Ctrl+- 在 SSMS 是「向後巡覽」；目前用 Ctrl+Alt+=／Ctrl+Alt+-／Ctrl+Alt+0，或在編輯器以外按 Ctrl+滾輪。是否可接受？
