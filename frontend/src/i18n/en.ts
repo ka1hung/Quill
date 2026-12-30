@@ -103,6 +103,7 @@ const en: Messages = {
   "cmd.dialog.cancel": "Cancel / Close Dialog",
   "cmd.help.shortcuts": "Keyboard Shortcuts",
   "tab.save": "Save {name}",
+  "tab.list": "Active Files",
   "tab.copyPath": "Copy Full Path",
   "tab.reveal": "Open Containing Folder",
   "keys.title": "Keyboard Shortcuts",

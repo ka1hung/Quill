@@ -104,6 +104,7 @@ const zhTW = {
   "cmd.dialog.cancel": "取消／關閉對話方塊",
   "cmd.help.shortcuts": "鍵盤快速鍵",
   "tab.save": "儲存 {name}",
+  "tab.list": "開啟的視窗",
   "tab.copyPath": "複製完整路徑",
   "tab.reveal": "開啟包含資料夾",
   "keys.title": "鍵盤快速鍵",

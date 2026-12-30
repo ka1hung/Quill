@@ -57,6 +57,7 @@ import { Toolbar } from "./Toolbar";
 import { StatusBar } from "./StatusBar";
 import { ErrorDialog } from "./ErrorDialog";
 import { syncHistorySettings } from "./settings";
+import { tabCaption } from "./tabText";
 import { getUiZoom, nextUiZoom, restoreUiZoom, setUiZoom } from "./uiZoom";
 import { UiZoomIndicator } from "./UiZoomIndicator";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -114,15 +115,10 @@ function TabTitle({ tab }: { tab: Tab }) {
         {name} - {t("structure.menu")}
       </span>
     );
-  const conn = snap.conn;
-  const where = conn
-    ? `${conn.driver === "sqlite" ? baseName(conn.server) : conn.server}.${conn.database}`
-    : t("tab.notConnected");
+  const c = tabCaption(name, snap.conn ?? undefined, snap.dirty, t("tab.notConnected"));
   return (
-    <span className="truncate">
-      {name} - {where}
-      {conn?.user ? ` (${conn.user})` : ""}
-      {snap.dirty ? "*" : ""}
+    <span className="truncate" title={c.full}>
+      {c.short}
     </span>
   );
 }
@@ -212,9 +208,22 @@ function Shell() {
     tabs.forEach((tab, i) => (tab.model.order = i)); // 自動保存還原時的分頁順序
   });
 
-  const addTab = useCallback((tab: Tab) => {
+  // 切換到的頁籤一定捲進可見範圍（頁籤很多時才找得到）
+  const tabStrip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!activeId) return;
+    tabStrip.current
+      ?.querySelector(`[data-tab-id="${CSS.escape(activeId)}"]`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeId, tabs.length]);
+
+  /**
+   * 新分頁放在最左邊（同 SSMS 預設：選項 › 索引標籤和視窗「將新索引標籤插入現有索引標籤的右側」未勾選），
+   * 一打開就看得到；啟動時還原上次的視窗則依原順序接在後面。
+   */
+  const addTab = useCallback((tab: Tab, at: "start" | "end" = "start") => {
     registerModel(tab.model);
-    setTabs((prev) => [...prev, tab]);
+    setTabs((prev) => (at === "start" ? [tab, ...prev] : [...prev, tab]));
     setActiveId(tab.model.id);
   }, []);
 
@@ -663,6 +672,28 @@ function Shell() {
     [ask, closeDetails, closeNow, saveForClose, settleTransactions, t],
   );
 
+  /** 頁籤列右端 ▾ 的清單：所有開啟的視窗（完整名稱），目前的打勾。 */
+  const tabListItems = (): MenuItem[] => {
+    const items: MenuItem[] = [];
+    if (showDetails)
+      items.push({
+        label: `${activeId === DETAILS_ID ? "✓ " : "　 "}${t("term.objectExplorerDetails")}`,
+        onClick: () => setActiveId(DETAILS_ID),
+      });
+    for (const tab of tabs) {
+      const name = tabName(tab, t("tab.untitled", { n: tab.model.number }));
+      const snap = tab.model.getSnapshot();
+      const label = tab.structure
+        ? `${name} - ${t("structure.menu")}`
+        : tabCaption(name, snap.conn ?? undefined, snap.dirty, t("tab.notConnected")).full;
+      items.push({
+        label: `${tab.model.id === activeId ? "✓ " : "　 "}${label}`,
+        onClick: () => setActiveId(tab.model.id),
+      });
+    }
+    return items;
+  };
+
   const explorerActions: ExplorerActions = {
     newQuery: (n) => void openFromExplorer(n),
     script: (n, kind: ScriptKind, target) => {
@@ -887,7 +918,7 @@ function Shell() {
             : d.text;
           model.loadedFile(d.filePath, onDisk);
         } else model.baseline("");
-        addTab({ model, initialText: d.text });
+        addTab({ model, initialText: d.text }, "end");
         model.textChanged(d.text);
         if (d.driver)
           void ConnectionService.Reconnect(
@@ -1063,10 +1094,19 @@ function Shell() {
           </>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-7 shrink-0 items-end overflow-x-auto border-b border-border bg-chrome text-[12px]">
+          <div className="flex min-h-7 shrink-0 items-stretch border-b border-border bg-chrome text-[12px]">
+          <div
+            ref={tabStrip}
+            className="flex min-w-0 flex-1 items-end overflow-x-auto [scrollbar-width:none]"
+            onWheel={(e) => {
+              // 滑鼠滾輪在頁籤列上左右捲動
+              if (e.deltaY && !e.ctrlKey && !e.metaKey) e.currentTarget.scrollLeft += e.deltaY;
+            }}
+          >
             {showDetails ? (
               <div
-                className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${activeId === DETAILS_ID ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
+                data-tab-id={DETAILS_ID}
+                className={`group flex max-w-60 shrink-0 items-center gap-1 border-r border-border px-2 py-1 ${activeId === DETAILS_ID ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
                 onMouseDown={(e) => {
                   if (e.button === 1) closeDetails();
                   else setActiveId(DETAILS_ID);
@@ -1095,7 +1135,8 @@ function Shell() {
             {tabs.map((tab) => (
               <div
                 key={tab.model.id}
-                className={`group flex max-w-80 items-center gap-1 border-r border-border px-2 py-1 ${tab.model.id === activeId ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
+                data-tab-id={tab.model.id}
+                className={`group flex max-w-60 shrink-0 items-center gap-1 border-r border-border px-2 py-1 ${tab.model.id === activeId ? "bg-surface" : "text-fg-muted hover:bg-surface-alt"}`}
                 onMouseDown={(e) => {
                   if (e.button === 1) void closeTab(tab.model.id);
                   else setActiveId(tab.model.id);
@@ -1122,6 +1163,21 @@ function Shell() {
                 </button>
               </div>
             ))}
+          </div>
+            {tabs.length + (showDetails ? 1 : 0) > 0 ? (
+              <button
+                className="shrink-0 border-l border-border px-2 text-fg-muted hover:bg-surface-alt"
+                title={t("tab.list")}
+                aria-label={t("tab.list")}
+                onClick={(e) => {
+                  // 同 SSMS 頁籤列右端的 ▾：列出所有開啟的視窗，點一下切換過去
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setTabMenu({ items: tabListItems(), x: r.left, y: r.bottom });
+                }}
+              >
+                ▾
+              </button>
+            ) : null}
           </div>
           <div className="relative min-h-0 flex-1">
             {showDetails ? (
