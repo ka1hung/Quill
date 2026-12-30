@@ -28,7 +28,6 @@
   "view.registeredServers": { "win": ["Ctrl+Alt+G"], "mac": ["Cmd+Alt+G"] },
   "view.templateExplorer": { "win": ["Ctrl+Alt+T"], "mac": ["Cmd+Alt+T"] },
   "editor.templateParams": { "win": ["Ctrl+Shift+M"], "mac": ["Cmd+Shift+M"] },
-  "view.queryButtons": { "win": [] },
   "view.details": { "win": ["F7"] },
   "view.properties": { "win": ["F4"] },
   "view.zoomIn": { "win": ["Ctrl+=", "Ctrl+Shift+="], "mac": ["Cmd+=", "Cmd+Shift+="] },

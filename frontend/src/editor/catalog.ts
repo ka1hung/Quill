@@ -19,13 +19,11 @@ export type KindLabel = (kind: string) => string;
 export function buildNamespace(
   objs: readonly CatalogObject[],
   kindLabel: KindLabel,
-  /** 查詢包的欄位中文名稱（欄名小寫 → 名稱），資料庫沒有說明時顯示。 */
-  labels?: Record<string, string>,
 ): SQLNamespace {
   const top: Record<string, SQLNamespace> = {};
   for (const o of objs) {
     const columns: Completion[] = (o.columns ?? []).map((c) => {
-      const info = c.description || labels?.[c.name.toLowerCase()];
+      const info = c.description;
       return { label: c.name, type: "property", detail: c.type, ...(info ? { info } : {}) };
     });
     const self: Completion = {

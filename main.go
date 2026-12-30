@@ -62,7 +62,6 @@ func main() {
 	conns := service.NewConnectionService(st, query)
 	history := service.NewHistoryService(st, query)
 	registered := service.NewRegisteredService(st, conns)
-	packs := service.NewPackService(st)
 	explorer := service.NewExplorerService(emitter, query)
 	maint := service.NewMaintenanceService(emitter, explorer)
 
@@ -76,7 +75,6 @@ func main() {
 			application.NewService(explorer),
 			application.NewService(history),
 			application.NewService(registered),
-			application.NewService(packs),
 			application.NewService(maint),
 		},
 		// 檔案關聯：雙擊 .db 等檔案開啟（Windows 由命令列參數、macOS 由系統事件傳入）

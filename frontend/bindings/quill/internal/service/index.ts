@@ -6,7 +6,6 @@ import * as ConnectionService from "./connectionservice.js";
 import * as ExplorerService from "./explorerservice.js";
 import * as HistoryService from "./historyservice.js";
 import * as MaintenanceService from "./maintenanceservice.js";
-import * as PackService from "./packservice.js";
 import * as QueryService from "./queryservice.js";
 import * as RegisteredService from "./registeredservice.js";
 export {
@@ -15,7 +14,6 @@ export {
     ExplorerService,
     HistoryService,
     MaintenanceService,
-    PackService,
     QueryService,
     RegisteredService
 };
@@ -40,9 +38,6 @@ export type {
     ImportSource,
     MessageEvent,
     OpenFilesEvent,
-    Pack,
-    PackParam,
-    PackQuery,
     QueryDesign,
     RegisteredImportResult,
     RegisteredServer,

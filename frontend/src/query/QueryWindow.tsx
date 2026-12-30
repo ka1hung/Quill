@@ -1,4 +1,3 @@
-import { usePackLabels } from "../packs/labels";
 import type { ForeignKey } from "../../bindings/quill/internal/driver/models";
 import type { CellValue } from "../grid/format";
 import {
@@ -88,16 +87,13 @@ export const QueryWindow = forwardRef<QueryWindowHandle, Props>(
       [catalogKey, model.id],
     );
     useEffect(() => loadCatalog(false), [loadCatalog]);
-    const packLabels = usePackLabels();
-    const driverLabels = conn ? packLabels[conn.driver] : undefined;
     const namespace = useMemo(
       () =>
         buildNamespace(
           catalog,
           (k) => lookup(locale, `explorer.kind.${k}`) ?? k,
-          driverLabels,
         ),
-      [catalog, locale, driverLabels],
+      [catalog, locale],
     );
     const defaultSchema = conn?.driver === "mssql" ? "dbo" : undefined;
 

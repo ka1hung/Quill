@@ -7,7 +7,6 @@ import { FilterBar } from "./FilterBar";
 import { ClientStatsView } from "./ClientStatsView";
 import type { CellValue } from "../grid/format";
 import { useCallback, useState } from "react";
-import { describeColumn, usePackLabels } from "../packs/labels";
 import type {
   FilterCond,
   FilterSort,
@@ -81,18 +80,11 @@ export function ResultsPane({
       snap.filter.sort,
     );
   };
-  // 欄位說明：來源資料表的 MS_Description（選取前 1000 列），其次查詢包的中文名稱
-  const packLabels = usePackLabels();
-  const driver = snap.conn?.driver;
+  // 欄位說明：來源資料表的 MS_Description（選取前 1000 列）
   const descs = snap.columnDescriptions;
   const describeFirst = useCallback(
-    (col: string) =>
-      describeColumn(packLabels, driver, col, descs?.[col.toLowerCase()]),
-    [packLabels, driver, descs],
-  );
-  const describeOther = useCallback(
-    (col: string) => describeColumn(packLabels, driver, col),
-    [packLabels, driver],
+    (col: string) => descs?.[col.toLowerCase()] ?? "",
+    [descs],
   );
   const sortBy = (col: string) => {
     const cur = snap.filter.sort[0];
@@ -135,7 +127,6 @@ export function ResultsPane({
                     meta={rs}
                     windowId={windowId}
                     runId={snap.runId}
-                    labels={snap.columnLabels}
                     onError={onError}
                     sort={
                       showFilter && rs.index === 0
@@ -159,9 +150,7 @@ export function ResultsPane({
                     }
                     onOpenReferenced={onOpenReferenced}
                     describe={
-                      showFilter && rs.index === 0
-                        ? describeFirst
-                        : describeOther
+                      showFilter && rs.index === 0 ? describeFirst : undefined
                     }
                   />
                 </div>

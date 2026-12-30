@@ -90,7 +90,7 @@ var migrations = []string{
 	)`,
 	// 查詢選項存為連線預設（JSON；空字串＝使用 SSMS 預設）
 	`ALTER TABLE connections ADD COLUMN query_options TEXT NOT NULL DEFAULT ''`,
-	// 查詢包（附錄 B）：以名稱為鍵保存原始 JSON
+	// 查詢包（附錄 B）：功能已移除（2026-12-30）。遷移須保持原順序所以保留；既有資料表不刪，留著無害
 	`CREATE TABLE query_packs (
 		name TEXT PRIMARY KEY,
 		body TEXT NOT NULL,

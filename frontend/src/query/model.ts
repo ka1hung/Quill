@@ -61,8 +61,6 @@ export interface QuerySnapshot {
   clientStats: boolean;
   /** 開啟後每次執行的統計資料，新的在前。 */
   trials: StatsTrial[];
-  /** 結果欄位的顯示名稱（查詢包的 columns）；下次執行就清除。 */
-  columnLabels?: Record<string, string>;
   /** 篩選列來源資料表的外鍵（結果方格的外鍵值可開啟被參照的資料列）。 */
   foreignKeys?: ForeignKey[];
   /** 篩選列來源資料表的欄位說明（欄名小寫 → MS_Description），欄標題的提示顯示。 */
@@ -310,12 +308,6 @@ export class QueryModel {
   }
 
   /** 執行 SQL。baseLine 是 text 在編輯器中的起始行。 */
-  /** 下一次執行的結果欄位顯示名稱（查詢按鈕）。 */
-  private nextLabels?: Record<string, string>;
-  withColumnLabels(labels?: Record<string, string>): void {
-    this.nextLabels = labels;
-  }
-
   async execute(text: string, baseLine: number, args?: Record<string, string | null>, saveTitle = "", transient = false): Promise<void> {
     if (this.snap.status === "running") return;
     // transient：Alt+F1 等內建指令的參數只用這一次，不覆蓋「執行預存程序」留下的值
@@ -354,9 +346,7 @@ export class QueryModel {
       textLines: 0,
       textCache: undefined,
       filter: { conds: [], sort: [] },
-      columnLabels: this.nextLabels,
     });
-    this.nextLabels = undefined;
     try {
       const runId = await QueryService.Run(this.id, text, baseLine, { args, output, filePath });
       if (this.awaitingRun) {
